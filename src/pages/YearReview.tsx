@@ -1,13 +1,14 @@
-import { useEffect, useState } from "react";
-import type { ReactElement } from "react";
-import { format, parseISO } from "date-fns";
+import { useState } from "react";
+import { getReviewYears, getMonthsNeedingReview } from "../utils/entries";
+import { addMonths, format, parseISO } from "date-fns";
 import { useEntries } from "../hooks/useEntries";
 import { Download, BookOpen } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 
 export default function YearReview() {
   const {
-    getYearsWithEntries,
+    entries,
+    yearlyReviews,
     getYearSummary,
     getYearlyReview,
     saveYearlyReview,
@@ -15,67 +16,28 @@ export default function YearReview() {
     monthlyReflections,
   } = useEntries();
 
-  const allYearsWithEntries = getYearsWithEntries();
-  const currentYear = new Date().getFullYear();
-  const today = new Date();
-  const isJanuary = today.getMonth() === 0;
-  const dayOfMonth = today.getDate();
-
-  const yearsWithEntries = allYearsWithEntries
-    .filter((year) => Number(year) < currentYear)
-    .filter((year) => {
-      // Check if this year has at least one monthly reflection
-      return monthlyReflections.some((reflection) => reflection.month.startsWith(year));
-    });
-
-  // If we're in the first week of January, default to previous year for yearly review
-  const previousYear = String(currentYear - 1);
-  const shouldDefaultToPreviousYear =
-    isJanuary && dayOfMonth <= 7 && yearsWithEntries.includes(previousYear);
-
-  const defaultYear = shouldDefaultToPreviousYear
-    ? previousYear
-    : yearsWithEntries[0] || String(currentYear - 1);
-
-  const [selectedYear, setSelectedYear] = useState<string>(defaultYear);
-  const [reflectionText, setReflectionText] = useState("");
+  const [params, setParams] = useSearchParams();
+  const years = getReviewYears(entries, monthlyReflections, yearlyReviews);
+  const requestedYear = params.get("year");
+  const selectedYear = requestedYear && years.includes(requestedYear)
+    ? requestedYear
+    : years[0] ?? String(new Date().getFullYear() - 1);
+  const [draft, setDraft] = useState<string | null>(null);
+  const reflectionText = draft ?? getYearlyReview(selectedYear)?.reflectionText ?? "";
   const [exporting, setExporting] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
 
-  useEffect(() => {
-    setSelectedYear(defaultYear);
-  }, [defaultYear]);
-
-  // Update reflection text when year changes
-  useEffect(() => {
-    const review = getYearlyReview(selectedYear);
-    setReflectionText(review?.reflectionText || "");
-  }, [selectedYear]);
-
   const summary = getYearSummary(selectedYear);
-  const topMoments = summary.topMoments || [];
-
-  // Check if selected year has monthly reviews
-  const hasMonthlyReviews = monthlyReflections.some((reflection) =>
-    reflection.month.startsWith(selectedYear)
-  );
-
-  const { momentsByMonth, sortedMonths } = (() => {
-    const grouped = topMoments.reduce((acc, moment) => {
-      const monthKey = format(parseISO(moment.date), "MMMM yyyy");
-      if (!acc[monthKey]) {
-        acc[monthKey] = [];
-      }
-      acc[monthKey].push(moment);
-      return acc;
-    }, {} as Record<string, typeof topMoments>);
-
-    const sorted = Object.keys(grouped).sort((a, b) => {
-      return parseISO(grouped[a][0].date).getTime() - parseISO(grouped[b][0].date).getTime();
-    });
-
-    return { momentsByMonth: grouped, sortedMonths: sorted };
-  })();
+  const topMoments = summary.topMoments;
+  const currentMonth = format(new Date(), "yyyy-MM");
+  const pending = new Set(getMonthsNeedingReview(entries, monthlyReflections));
+  const reviewMonths = new Set([...pending, ...monthlyReflections.map((r) => r.month)]);
+  const months = [...reviewMonths]
+    .filter((month) => month.startsWith(selectedYear) && month < currentMonth)
+    .sort();
+  if (currentMonth.startsWith(selectedYear) && entries.some((e) => e.date.startsWith(currentMonth))) {
+    months.push(currentMonth);
+  }
 
   const handleSave = async () => {
     await saveYearlyReview({
@@ -350,15 +312,14 @@ export default function YearReview() {
     );
   }
 
-  // If there are no completed years with entries, show a message
-  if (yearsWithEntries.length === 0) {
+  if (years.length === 0) {
     return (
       <div className="max-w-4xl mx-auto animate-[fadeIn_0.3s_ease-out]">
         <div className="flex items-center justify-center min-h-[400px]">
           <div className="text-center">
             <h2 className="text-xl font-medium text-stone-900 mb-2">No Year in Review Available</h2>
             <p className="text-stone-600 mb-6">
-              You need to complete monthly reviews for a completed year to create a year in review.
+              Year in Review opens on December 1 for years with journal entries or saved reviews.
             </p>
             <Link
               to="/archive"
@@ -366,32 +327,6 @@ export default function YearReview() {
             >
               <BookOpen size={16} />
               View Journal
-            </Link>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  // If selected year doesn't have monthly reviews, show a message
-  if (!hasMonthlyReviews) {
-    return (
-      <div className="max-w-4xl mx-auto animate-[fadeIn_0.3s_ease-out]">
-        <div className="flex items-center justify-center min-h-[400px]">
-          <div className="text-center">
-            <h2 className="text-xl font-medium text-stone-900 mb-2">
-              Complete Monthly Reviews First
-            </h2>
-            <p className="text-stone-600 mb-6">
-              To create a year in review for {selectedYear}, you need to complete at least one
-              monthly review from that year. Monthly reviews help you select your favorite moments.
-            </p>
-            <Link
-              to="/archive"
-              className="inline-flex items-center gap-2 px-4 py-2 bg-stone-900 text-white rounded-lg hover:bg-stone-800 transition-colors"
-            >
-              <BookOpen size={16} />
-              Go to Archive
             </Link>
           </div>
         </div>
@@ -420,10 +355,15 @@ export default function YearReview() {
           <span className="text-sm text-stone-600">Select year</span>
           <select
             value={selectedYear}
-            onChange={(e) => setSelectedYear(e.target.value)}
+            aria-label="Select year"
+            onChange={(e) => {
+              setDraft(null);
+              setSaveMessage(null);
+              setParams({ year: e.target.value }, { replace: true });
+            }}
             className="px-3 py-2 border border-stone-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-stone-500 focus:border-transparent"
           >
-            {yearsWithEntries.map((year) => (
+            {years.map((year) => (
               <option key={year} value={year}>
                 {year}
               </option>
@@ -459,24 +399,35 @@ export default function YearReview() {
             </p>
           </div>
         </div>
-        {topMoments.length > 0 && (
+        {months.length > 0 && (
           <div className="space-y-6">
-            {sortedMonths.reduce((acc, monthKey, monthGroupIdx) => {
-              const monthMoments = momentsByMonth[monthKey];
-              const startIndex =
-                monthGroupIdx === 0
-                  ? 0
-                  : sortedMonths
-                      .slice(0, monthGroupIdx)
-                      .reduce((sum, key) => sum + momentsByMonth[key].length, 0);
-
-              acc.push(
-                <div key={monthKey} className="space-y-3">
-                  <h3 className="text-lg font-semibold text-stone-800 mb-3 pb-2 border-b border-amber-200">
-                    {monthKey}
-                  </h3>
-                  {monthMoments.map((m, monthIdx) => {
-                    const currentIndex = startIndex + monthIdx;
+            {months.map((month) => {
+              const monthName = format(parseISO(`${month}-01`), "MMMM yyyy");
+              const monthMoments = topMoments.filter((moment) => moment.month === month);
+              return (
+                <div key={month} className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-amber-200">
+                    <h3 className="text-lg font-semibold text-stone-800">{monthName}</h3>
+                    {month === currentMonth ? (
+                      <span className="text-sm font-medium text-amber-900">In progress</span>
+                    ) : (
+                      <Link
+                        to={`/monthly-review/${month}`}
+                        state={{ fromYear: selectedYear }}
+                        className="text-sm font-medium text-amber-900 hover:underline"
+                      >
+                        {pending.has(month) ? "Create review" : "Edit review"}
+                      </Link>
+                    )}
+                  </div>
+                  {month === currentMonth && (
+                    <p className="text-sm text-stone-600">
+                      Monthly Review available on {format(addMonths(parseISO(`${month}-01`), 1), "MMMM d, yyyy")}
+                    </p>
+                  )}
+                  {pending.has(month) && <p className="text-sm text-stone-600">Monthly review pending</p>}
+                  {monthMoments.map((m) => {
+                    const currentIndex = topMoments.indexOf(m);
                     return (
                       <div
                         key={`${m.entryId}-${m.itemIndex}`}
@@ -498,8 +449,7 @@ export default function YearReview() {
                   })}
                 </div>
               );
-              return acc;
-            }, [] as ReactElement[])}
+            })}
           </div>
         )}
       </div>
@@ -528,7 +478,7 @@ export default function YearReview() {
         </div>
         <textarea
           value={reflectionText}
-          onChange={(e) => setReflectionText(e.target.value)}
+          onChange={(e) => setDraft(e.target.value)}
           placeholder="What patterns do you notice this year? What stood out most? How has your gratitude practice evolved?"
           className="w-full p-4 border border-stone-300 rounded-lg resize-none focus:outline-none focus:ring-2 focus:ring-stone-500 focus:border-transparent text-stone-900 placeholder-stone-400"
           rows={6}

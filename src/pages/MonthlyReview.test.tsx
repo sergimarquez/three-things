@@ -120,3 +120,23 @@ it("shows a dedicated empty state when no monthly reviews exist", () => {
   fireEvent.click(screen.getByText("Monthly reviews"));
   expect(screen.getByText("No monthly reviews yet.")).toBeInTheDocument();
 });
+
+it("counts only distinct valid selections and retains a saved item without a star", () => {
+  const keys = ["entry-1-2", "entry-1-2", "missing-0", "entry-2-3", "entry-1-0bad"];
+  data.monthlyReflections = [{ ...review, selectedFavorites: keys }];
+  vi.spyOn(data, "getStarredItemsForMonth").mockReturnValue([]);
+  openPage();
+  expect(screen.getByText("1/5")).toBeInTheDocument();
+  fireEvent.click(screen.getByText("Moment 1-2"));
+  expect(screen.getByText("0/5")).toBeInTheDocument();
+  expect(keys).toHaveLength(5);
+  expect(save).not.toHaveBeenCalled();
+});
+
+it("blocks direct links to the current month", () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(2024, 11, 31, 23, 59));
+  openPage("/monthly-review/2024-12");
+  expect(screen.getByText(/after the month ends/)).toBeInTheDocument();
+  expect(screen.queryByText("Save Monthly Review")).toBeNull();
+});

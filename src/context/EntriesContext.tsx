@@ -102,7 +102,6 @@ type EntriesContextType = {
 
   // Review prompts
   shouldShowMonthlyReviewPrompt: () => boolean;
-  shouldShowYearlyReviewPrompt: () => boolean;
   getPreviousMonth: () => string;
   getMonthsNeedingReview: () => string[];
 
@@ -129,14 +128,9 @@ export function EntriesProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
   const [storageError, setStorageError] = useState<StorageError | null>(null);
   const [validationErrors, setValidationErrors] = useState<ValidationError[]>([]);
-  const [dismissedMonth, setDismissedMonth] = useState<string | null>(null);
 
-  const loadEntriesAndDismissed = useCallback(async () => {
-    const [stored, dismissed] = await Promise.all([
-      storageAdapter.get(STORAGE_KEYS.ENTRIES),
-      storageAdapter.get(STORAGE_KEYS.DISMISSED_MONTH),
-    ]);
-    setDismissedMonth(dismissed);
+  const loadEntries = useCallback(async () => {
+    const stored = await storageAdapter.get(STORAGE_KEYS.ENTRIES);
 
     if (stored) {
       try {
@@ -155,11 +149,7 @@ export function EntriesProvider({ children }: { children: ReactNode }) {
 
         const { valid, errors } = validateEntries(entriesWithIds);
 
-        if (valid.length > 0 && errors.some((e) => e.message.includes("repaired automatically"))) {
-          const result = await storageAdapter.set(STORAGE_KEYS.ENTRIES, JSON.stringify(valid));
-          if (!result.success && result.error) setStorageError(result.error);
-        }
-
+        // Keep validation repairs in memory until an explicit write.
         setEntries(valid);
         if (errors.length > 0) {
           setValidationErrors((prev) => [...prev, ...errors]);
@@ -174,23 +164,6 @@ export function EntriesProvider({ children }: { children: ReactNode }) {
       }
     }
   }, [storageAdapter]);
-
-  // --------------------------------------------------------------------------
-  // Load entries and dismissed state on mount
-  // --------------------------------------------------------------------------
-  useEffect(() => {
-    let cancelled = false;
-
-    async function load() {
-      await loadEntriesAndDismissed();
-      if (!cancelled) setIsLoading(false);
-    }
-
-    load();
-    return () => {
-      cancelled = true;
-    };
-  }, [loadEntriesAndDismissed]);
 
   // --------------------------------------------------------------------------
   // Load monthly reflections
@@ -239,24 +212,29 @@ export function EntriesProvider({ children }: { children: ReactNode }) {
   }, [storageAdapter]);
 
   useEffect(() => {
-    loadMonthlyReflections();
-    loadYearlyReviews();
+    let cancelled = false;
+    setIsLoading(true);
+    Promise.all([loadEntries(), loadMonthlyReflections(), loadYearlyReviews()]).finally(() => {
+      if (!cancelled) setIsLoading(false);
+    });
+
     const handleReload = () => {
       loadMonthlyReflections();
       loadYearlyReviews();
     };
     window.addEventListener("reloadMonthlyReflections", handleReload);
     const handleStorageDataChanged = () => {
-      loadEntriesAndDismissed();
+      loadEntries();
       loadMonthlyReflections();
       loadYearlyReviews();
     };
     window.addEventListener("storageDataChanged", handleStorageDataChanged);
     return () => {
+      cancelled = true;
       window.removeEventListener("reloadMonthlyReflections", handleReload);
       window.removeEventListener("storageDataChanged", handleStorageDataChanged);
     };
-  }, [storageAdapter, loadEntriesAndDismissed, loadMonthlyReflections, loadYearlyReviews]);
+  }, [storageAdapter, loadEntries, loadMonthlyReflections, loadYearlyReviews]);
 
   // --------------------------------------------------------------------------
   // Entry CRUD Operations
@@ -564,34 +542,6 @@ export function EntriesProvider({ children }: { children: ReactNode }) {
     return !hasReflection && hasEntries;
   };
 
-  const shouldShowYearlyReviewPrompt = () => {
-    const today = new Date();
-    const isJanuary = today.getMonth() === 0;
-
-    if (!isJanuary) return false;
-
-    const previousYear = String(today.getFullYear() - 1);
-    const hasReview = yearlyReviews.some((r) => r.year === previousYear);
-    const hasEntries = filterEntriesByYear(entries, previousYear).length > 0;
-
-    if (!hasEntries || hasReview) return false;
-
-    const dayOfMonth = today.getDate();
-    const decemberMonth = `${previousYear}-12`;
-    const hasDecemberReview = monthlyReflections.some((r) => r.month === decemberMonth);
-
-    if (dayOfMonth === 1) {
-      return hasDecemberReview;
-    }
-
-    if (dayOfMonth >= 2) {
-      const decemberDismissed = dismissedMonth === decemberMonth;
-      return hasDecemberReview || decemberDismissed;
-    }
-
-    return false;
-  };
-
   // --------------------------------------------------------------------------
   // Context Value
   // --------------------------------------------------------------------------
@@ -638,7 +588,6 @@ export function EntriesProvider({ children }: { children: ReactNode }) {
 
     // Review prompts
     shouldShowMonthlyReviewPrompt,
-    shouldShowYearlyReviewPrompt,
     getPreviousMonth,
     getMonthsNeedingReview,
 
