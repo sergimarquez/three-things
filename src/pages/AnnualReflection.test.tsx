@@ -194,3 +194,40 @@ it("creates a review with only one Looking ahead answer", async () => {
   });
   expect(saved()[0]).not.toHaveProperty("reflectionAnswers");
 });
+
+it("exports the live draft from every tab without writing it to storage", async () => {
+  records.set(key, JSON.stringify([legacy]));
+  const download = vi.fn<(blob: Blob) => string>().mockReturnValue("blob:annual");
+  vi.stubGlobal("URL", class extends URL {
+    static createObjectURL = download;
+    static revokeObjectURL = vi.fn();
+  });
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  const print = vi.fn();
+  const doc = document.implementation.createHTMLDocument();
+  vi.spyOn(window, "open").mockReturnValue({ document: doc, print, focus: vi.fn() } as unknown as Window);
+  open();
+  await screen.findByRole("tab", { name: "Memories" });
+  openTab("Reflection");
+  write("What are you proud of?", "My draft");
+  write("Additional reflections", "Updated notes");
+  expect(screen.getByText(/Exports include your unsaved changes/)).toBeInTheDocument();
+  openTab("Looking ahead");
+  write("What would you like to explore?", "New places");
+  fireEvent.click(screen.getByRole("button", { name: "Markdown" }));
+  expect(click.mock.instances[0]).toHaveAttribute("download", "year-review-2022.md");
+  const reader = new FileReader();
+  reader.readAsText(download.mock.calls[0][0]);
+  await waitFor(() => expect(reader.readyState).toBe(FileReader.DONE));
+  openTab("Memories");
+  fireEvent.click(screen.getByRole("button", { name: "PDF" }));
+  await waitFor(() => expect(print).toHaveBeenCalledOnce());
+  for (const text of [reader.result, doc.body.textContent]) {
+    expect(text).toContain("My draft");
+    expect(text).toContain("Updated notes");
+    expect(text).toContain("New places");
+    expect(text).not.toContain("Original notes");
+  }
+  expect(saved()).toEqual([legacy]);
+  expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+});

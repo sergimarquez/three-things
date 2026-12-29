@@ -1,22 +1,8 @@
+import { useEntries } from "./useEntries";
 import { useEffect, useState } from "react";
 import { useBlocker } from "react-router-dom";
-import type { YearlyReview } from "../types";
-import { useEntries } from "./useEntries";
+import { reflectionQuestions, lookingAheadQuestions, type Field } from "../utils/annualQuestions";
 
-export const reflectionQuestions = {
-  worthwhile: "What experiences made this year worthwhile?",
-  proudOf: "What are you proud of?",
-  learnedAboutYourself: "What have you learned about yourself?",
-  challenges: "What challenges did you face, and what did they teach you?",
-} satisfies Record<keyof NonNullable<YearlyReview["reflectionAnswers"]>, string>;
-
-export const lookingAheadQuestions = {
-  keep: "What would you like to keep?",
-  leaveBehind: "What would you like to leave behind?",
-  explore: "What would you like to explore?",
-} satisfies Record<keyof NonNullable<YearlyReview["lookingAheadAnswers"]>, string>;
-
-type Field = keyof typeof reflectionQuestions | keyof typeof lookingAheadQuestions | "reflectionText";
 type Edits = Partial<Record<Field, string>>;
 
 function mergeAnswers(keys: readonly Field[], stored: Edits = {}, edits: Edits) {

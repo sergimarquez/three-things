@@ -1,7 +1,9 @@
 import { useState } from "react";
-import { useAnnualReflection, reflectionQuestions, lookingAheadQuestions } from "../hooks/useAnnualReflection";
+import { useAnnualReflection } from "../hooks/useAnnualReflection";
+import { reflectionFields, lookingAheadQuestions } from "../utils/annualQuestions";
+import { buildAnnualReport, renderMarkdown, renderPrintHtml, reviewAvailableOn } from "../utils/annualExport";
 import { getReviewYears, getMonthsNeedingReview } from "../utils/entries";
-import { addMonths, format, parseISO } from "date-fns";
+import { format, parseISO } from "date-fns";
 import { useEntries } from "../hooks/useEntries";
 import { Download, BookOpen } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -39,10 +41,7 @@ function YearReviewContent({ selectedYear, years, tab, setTab }: {
   const { entries, monthlyReflections, getYearSummary, isLoading } = useEntries();
   const [, setParams] = useSearchParams();
   const { values, change, save, status, dirty, saving } = useAnnualReflection(selectedYear);
-  const { reflectionText } = values;
-  const questions = tab === "Reflection"
-    ? { ...reflectionQuestions, reflectionText: "Additional reflections" }
-    : lookingAheadQuestions;
+  const questions = tab === "Reflection" ? reflectionFields : lookingAheadQuestions;
   const [exporting, setExporting] = useState(false);
 
   const summary = getYearSummary(selectedYear);
@@ -57,31 +56,14 @@ function YearReviewContent({ selectedYear, years, tab, setTab }: {
     months.push(currentMonth);
   }
 
-  const exportMarkdown = async () => {
-    setExporting(true);
-    const lines: string[] = [];
-    lines.push(`# Year in Review ${selectedYear}`);
-    lines.push("");
-    lines.push(`- Days practiced: ${summary.daysPracticed}`);
-    lines.push(`- Reflections recorded: ${summary.totalReflections}`);
-    lines.push(`- Total gratitude items: ${summary.totalItems}`);
-    lines.push(`- Longest streak: ${summary.longestStreak}`);
-    lines.push(`- Consistency: ${summary.consistency}%`);
-    lines.push(`- Starred moments: ${summary.starredCount}`);
-    lines.push("");
-    lines.push("## Top Moments");
-    if (topMoments.length === 0) {
-      lines.push("- No moments available");
-    } else {
-      topMoments.forEach((m) => {
-        lines.push(`- ${format(parseISO(m.date), "MMM d")}: ${m.text}`);
-      });
-    }
-    lines.push("");
-    lines.push("## Reflection");
-    lines.push(reflectionText || "_(none)_");
+  const getReport = () => buildAnnualReport({
+    summary, values, pending, currentMonth,
+    months: months.filter((month) => entries.some((entry) => entry.date.startsWith(month))),
+  });
 
-    const content = lines.join("\n");
+  const exportMarkdown = () => {
+    setExporting(true);
+    const content = renderMarkdown(getReport());
     const blob = new Blob([content], { type: "text/markdown" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -103,201 +85,7 @@ function YearReviewContent({ selectedYear, years, tab, setTab }: {
       return;
     }
 
-    const html = `
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <title>Year in Review ${selectedYear} - 3Good</title>
-          <style>
-            @media print {
-              @page { margin: 1.5cm; }
-            }
-            body { 
-              font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif; 
-              padding: 40px; 
-              color: #1f2937; 
-              max-width: 800px;
-              margin: 0 auto;
-              line-height: 1.6;
-            }
-            h1 { 
-              font-size: 32px; 
-              margin: 0 0 8px 0; 
-              color: #111827;
-              border-bottom: 3px solid #1f2937;
-              padding-bottom: 12px;
-            }
-            h2 { 
-              font-size: 20px; 
-              margin: 32px 0 16px 0; 
-              color: #374151;
-            }
-            h3 {
-              font-size: 18px;
-              font-weight: 600;
-              color: #374151;
-              margin: 24px 0 12px 0;
-              padding-bottom: 8px;
-              border-bottom: 2px solid #e5e7eb;
-            }
-            .stats {
-              display: grid;
-              grid-template-columns: repeat(3, 1fr);
-              gap: 16px;
-              margin: 24px 0;
-            }
-            .stat-item {
-              padding: 16px;
-              background: #f9fafb;
-              border: 1px solid #e5e7eb;
-              border-radius: 8px;
-            }
-            .stat-value {
-              font-size: 24px;
-              font-weight: 600;
-              color: #111827;
-              margin-bottom: 4px;
-            }
-            .stat-label {
-              font-size: 12px;
-              color: #6b7280;
-              text-transform: uppercase;
-              letter-spacing: 0.5px;
-            }
-            .moment { 
-              margin-bottom: 12px; 
-              padding: 12px; 
-              border-left: 3px solid #d97706;
-              background: #fffbeb;
-              border-radius: 4px;
-            }
-            .moment-date { 
-              color: #92400e; 
-              font-size: 11px; 
-              font-weight: 600;
-              margin-bottom: 4px;
-              text-transform: uppercase;
-            }
-            .moment-text {
-              color: #1f2937;
-            }
-            .reflection {
-              margin-top: 24px;
-              padding: 20px;
-              background: #f9fafb;
-              border-radius: 8px;
-              white-space: pre-wrap;
-            }
-            .footer {
-              margin-top: 40px;
-              padding-top: 20px;
-              border-top: 1px solid #e5e7eb;
-              font-size: 12px;
-              color: #6b7280;
-              text-align: center;
-            }
-          </style>
-        </head>
-        <body>
-          <h1>Year in Review ${selectedYear}</h1>
-          <p style="color: #6b7280; margin: 0 0 24px 0;">Your gratitude practice journey</p>
-          
-          <div class="stats">
-            <div class="stat-item">
-              <div class="stat-value">${summary.daysPracticed}</div>
-              <div class="stat-label">Days Practiced</div>
-            </div>
-            <div class="stat-item">
-              <div class="stat-value">${summary.totalReflections}</div>
-              <div class="stat-label">Reflections</div>
-            </div>
-            <div class="stat-item">
-              <div class="stat-value">${summary.totalItems}</div>
-              <div class="stat-label">Gratitude Items</div>
-            </div>
-            <div class="stat-item">
-              <div class="stat-value">${summary.longestStreak}</div>
-              <div class="stat-label">Longest Streak</div>
-            </div>
-            <div class="stat-item">
-              <div class="stat-value">${summary.consistency}%</div>
-              <div class="stat-label">Consistency</div>
-            </div>
-            <div class="stat-item">
-              <div class="stat-value">${summary.starredCount}</div>
-              <div class="stat-label">Starred Moments</div>
-            </div>
-          </div>
-
-          <h2>Top Moments of ${selectedYear}</h2>
-          ${
-            topMoments.length === 0
-              ? "<p style='color: #6b7280; font-style: italic;'>No moments available.</p>"
-              : (() => {
-                  // Group moments by month
-                  const pdfMomentsByMonth: Record<string, typeof topMoments> = {};
-                  topMoments.forEach((moment) => {
-                    const monthKey = format(parseISO(moment.date), "MMMM yyyy");
-                    if (!pdfMomentsByMonth[monthKey]) {
-                      pdfMomentsByMonth[monthKey] = [];
-                    }
-                    pdfMomentsByMonth[monthKey].push(moment);
-                  });
-
-                  // Sort months chronologically
-                  const pdfSortedMonths = Object.keys(pdfMomentsByMonth).sort((a, b) => {
-                    return (
-                      parseISO(pdfMomentsByMonth[a][0].date).getTime() -
-                      parseISO(pdfMomentsByMonth[b][0].date).getTime()
-                    );
-                  });
-
-                  // Build HTML with month groupings
-                  let globalIndex = 0;
-                  return pdfSortedMonths
-                    .map((monthKey) => {
-                      const monthMoments = pdfMomentsByMonth[monthKey];
-                      const monthHtml = `
-                        <h3>${monthKey}</h3>
-                        ${monthMoments
-                          .map((m) => {
-                            globalIndex++;
-                            return `
-                              <div class="moment">
-                                <div class="moment-date">${format(
-                                  parseISO(m.date),
-                                  "MMMM d, yyyy"
-                                )} • #${globalIndex}</div>
-                                <div class="moment-text">${m.text}</div>
-                              </div>
-                            `;
-                          })
-                          .join("")}
-                      `;
-                      return monthHtml;
-                    })
-                    .join("");
-                })()
-          }
-          
-          ${
-            reflectionText
-              ? `
-            <h2>Reflection</h2>
-            <div class="reflection">${reflectionText.replace(/\n/g, "<br/>")}</div>
-          `
-              : ""
-          }
-          
-          <div class="footer">
-            Generated by 3Good on ${format(new Date(), "MMMM d, yyyy")}<br/>
-            <a href="https://3good.app" style="color: #6b7280; text-decoration: none;">3good.app</a>
-          </div>
-        </body>
-      </html>
-    `;
-
-    printWindow.document.write(html);
+    printWindow.document.write(renderPrintHtml(getReport()));
     printWindow.document.close();
 
     // Wait for content to load, then print
@@ -462,7 +250,7 @@ function YearReviewContent({ selectedYear, years, tab, setTab }: {
                         </div>
                         {month === currentMonth && (
                           <p className="text-sm text-stone-600">
-                            Monthly Review available on {format(addMonths(parseISO(`${month}-01`), 1), "MMMM d, yyyy")}
+                            Monthly Review available on {reviewAvailableOn(month)}
                           </p>
                         )}
                         {pending.has(month) && <p className="text-sm text-stone-600">Monthly review pending</p>}
@@ -539,6 +327,11 @@ function YearReviewContent({ selectedYear, years, tab, setTab }: {
           <div>
             <h4 className="font-medium text-stone-900 mb-1">Export Your Review</h4>
             <p className="text-sm text-stone-600">Download your {selectedYear} year in review</p>
+            {dirty && (
+              <p className="mt-2 text-sm font-medium text-amber-800">
+                Exports include your unsaved changes. Exporting does not save your review.
+              </p>
+            )}
           </div>
           <div className="flex gap-3">
             <button
