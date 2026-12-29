@@ -5,6 +5,8 @@ import { useEntries } from "../hooks/useEntries";
 import type { EntryItem, Entry } from "../hooks/useEntries";
 import { Star, Check, ArrowLeft, Loader2 } from "lucide-react";
 
+const MAX_FAVORITES = 5;
+
 export default function MonthlyReviewPage() {
   const { month } = useParams<{ month: string }>();
   const navigate = useNavigate();
@@ -109,14 +111,17 @@ export default function MonthlyReviewPage() {
     setSelectedFavorites((prev) => {
       if (prev.includes(key)) {
         return prev.filter((k) => k !== key);
-      } else if (prev.length < 5) {
-        return [...prev, key];
       }
-      return prev;
+      return [...prev, key];
     });
   };
 
+  const excess = selectedFavorites.length - MAX_FAVORITES;
+  const canSave = selectedFavorites.length > 0 && excess <= 0 && !isSaving && !isSaved;
+
   const handleSave = async () => {
+    if (!canSave) return;
+
     setIsSaving(true);
     setSaveMessage(null);
     setIsSaved(false);
@@ -158,7 +163,7 @@ export default function MonthlyReviewPage() {
           <div>
             <h1 className="text-3xl font-medium text-stone-900">Monthly Review: {monthName}</h1>
             <p className="text-stone-600 mt-2">
-              Select your top 5 favorite moments from this month
+              Select up to 5 favorite moments from this month
             </p>
           </div>
         </div>
@@ -294,7 +299,7 @@ export default function MonthlyReviewPage() {
                   Select Your Top 5 Favorites
                 </h2>
                 <p className="text-stone-600">
-                  Choose your 5 favorite moments from this month. These will be highlighted in your
+                  Choose up to 5 favorite moments from this month. These will be highlighted in your
                   monthly review.
                 </p>
               </div>
@@ -309,12 +314,17 @@ export default function MonthlyReviewPage() {
             </div>
             <div className="pt-4 border-t border-stone-200">
               <p className="text-sm text-stone-600">
-                Selected: <strong className="text-stone-900">{selectedFavorites.length}/5</strong>
+                Selected: <strong className="text-stone-900">{selectedFavorites.length}/{MAX_FAVORITES}</strong>
                 {starredItems.length > 0 && (
                   <span className="ml-4">
                     • {starredItems.length} starred moment{starredItems.length !== 1 ? "s" : ""}{" "}
                     available
                   </span>
+                )}
+              </p>
+              <p role="status" className="text-sm font-medium text-amber-800">
+                {excess > 0 && (
+                  <>Please deselect {excess} {excess === 1 ? "moment" : "moments"} to continue.</>
                 )}
               </p>
             </div>
@@ -346,14 +356,12 @@ export default function MonthlyReviewPage() {
                   <button
                     key={key}
                     onClick={() => toggleFavorite(item.entryId, item.itemIndex)}
-                    disabled={!isSelected && selectedFavorites.length >= 5}
+                    aria-pressed={isSelected}
                     className={`
                       w-full text-left p-5 rounded-xl border-2 transition-all
                       ${
                         isSelected
                           ? "border-amber-400 bg-amber-50 shadow-sm"
-                          : selectedFavorites.length >= 5
-                          ? "border-stone-200 bg-stone-50 opacity-50 cursor-not-allowed"
                           : "border-stone-200 bg-white hover:border-stone-300 hover:bg-stone-50"
                       }
                     `}
@@ -402,11 +410,11 @@ export default function MonthlyReviewPage() {
       <div className="flex items-center gap-3">
         <button
           onClick={handleSave}
-          disabled={selectedFavorites.length === 0 || isSaving || isSaved}
+          disabled={!canSave}
           className={`
               flex-1 px-6 py-3 rounded-lg font-medium transition-all duration-200 flex items-center justify-center gap-2
               ${
-                selectedFavorites.length === 0 || isSaving || isSaved
+                !canSave
                   ? isSaved
                     ? "bg-green-600 text-white cursor-default"
                     : "bg-stone-100 text-stone-400 cursor-not-allowed"

@@ -72,6 +72,7 @@ export default function MonthlyReviewCard({ reflection }: Props) {
           </div>
         </div>
         <button
+          aria-label={`Edit monthly review for ${monthName}`}
           onClick={handleEdit}
           className="p-2 text-stone-400 hover:text-stone-600 hover:bg-stone-100 rounded-lg transition-colors"
         >
