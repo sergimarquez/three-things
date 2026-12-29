@@ -1,31 +1,49 @@
 import { useState } from "react";
+import { useAnnualReflection, reflectionQuestions, lookingAheadQuestions } from "../hooks/useAnnualReflection";
 import { getReviewYears, getMonthsNeedingReview } from "../utils/entries";
 import { addMonths, format, parseISO } from "date-fns";
 import { useEntries } from "../hooks/useEntries";
 import { Download, BookOpen } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 
-export default function YearReview() {
-  const {
-    entries,
-    yearlyReviews,
-    getYearSummary,
-    getYearlyReview,
-    saveYearlyReview,
-    isLoading,
-    monthlyReflections,
-  } = useEntries();
+const tabs = ["Memories", "Reflection", "Looking ahead"] as const;
+type Tab = typeof tabs[number];
 
-  const [params, setParams] = useSearchParams();
+export default function YearReview() {
+  const { entries, yearlyReviews, monthlyReflections } = useEntries();
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState<Tab>("Memories");
   const years = getReviewYears(entries, monthlyReflections, yearlyReviews);
   const requestedYear = params.get("year");
   const selectedYear = requestedYear && years.includes(requestedYear)
     ? requestedYear
     : years[0] ?? String(new Date().getFullYear() - 1);
-  const [draft, setDraft] = useState<string | null>(null);
-  const reflectionText = draft ?? getYearlyReview(selectedYear)?.reflectionText ?? "";
+
+  return (
+    <YearReviewContent
+      key={selectedYear}
+      selectedYear={selectedYear}
+      years={years}
+      tab={tab}
+      setTab={setTab}
+    />
+  );
+}
+
+function YearReviewContent({ selectedYear, years, tab, setTab }: {
+  selectedYear: string;
+  years: string[];
+  tab: Tab;
+  setTab: (tab: Tab) => void;
+}) {
+  const { entries, monthlyReflections, getYearSummary, isLoading } = useEntries();
+  const [, setParams] = useSearchParams();
+  const { values, change, save, status, dirty, saving } = useAnnualReflection(selectedYear);
+  const { reflectionText } = values;
+  const questions = tab === "Reflection"
+    ? { ...reflectionQuestions, reflectionText: "Additional reflections" }
+    : lookingAheadQuestions;
   const [exporting, setExporting] = useState(false);
-  const [saveMessage, setSaveMessage] = useState<string | null>(null);
 
   const summary = getYearSummary(selectedYear);
   const topMoments = summary.topMoments;
@@ -38,15 +56,6 @@ export default function YearReview() {
   if (currentMonth.startsWith(selectedYear) && entries.some((e) => e.date.startsWith(currentMonth))) {
     months.push(currentMonth);
   }
-
-  const handleSave = async () => {
-    await saveYearlyReview({
-      year: selectedYear,
-      reflectionText: reflectionText.trim(),
-    });
-    setSaveMessage("Yearly reflection saved");
-    setTimeout(() => setSaveMessage(null), 2500);
-  };
 
   const exportMarkdown = async () => {
     setExporting(true);
@@ -357,8 +366,6 @@ export default function YearReview() {
             value={selectedYear}
             aria-label="Select year"
             onChange={(e) => {
-              setDraft(null);
-              setSaveMessage(null);
               setParams({ year: e.target.value }, { replace: true });
             }}
             className="px-3 py-2 border border-stone-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-stone-500 focus:border-transparent"
@@ -370,126 +377,161 @@ export default function YearReview() {
             ))}
           </select>
         </div>
-        {saveMessage && <span className="text-sm text-green-700">{saveMessage}</span>}
       </div>
 
-      {/* Stats Grid - 3 columns on desktop, 2 on mobile */}
-      <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-        <StatCard label="Days practiced" value={summary.daysPracticed} />
-        <StatCard label="Reflections recorded" value={summary.totalReflections} />
-        <StatCard label="Total gratitude items" value={summary.totalItems} />
-        <StatCard label="Longest streak" value={summary.longestStreak} />
-        <StatCard label="Consistency" value={`${summary.consistency}%`} />
-        <StatCard label="Starred moments" value={summary.starredCount} />
+      <div role="tablist" aria-label="Year in Review" className="grid grid-cols-3 gap-1 rounded-xl bg-stone-100 p-1">
+        {tabs.map((name, index) => (
+          <button
+            key={name}
+            role="tab"
+            id={`review-tab-${index}`}
+            aria-selected={tab === name}
+            aria-controls="review-panel"
+            tabIndex={tab === name ? 0 : -1}
+            onClick={() => setTab(name)}
+            onKeyDown={(event) => {
+              const next = {
+                ArrowRight: (index + 1) % tabs.length,
+                ArrowLeft: (index + tabs.length - 1) % tabs.length,
+                Home: 0,
+                End: tabs.length - 1,
+              }[event.key];
+              if (next === undefined) return;
+              event.preventDefault();
+              setTab(tabs[next]);
+              document.getElementById(`review-tab-${next}`)?.focus();
+            }}
+            className={`rounded-lg px-1 py-2 text-xs sm:text-sm font-medium transition-colors ${
+              tab === name ? "bg-white text-stone-900 shadow-sm" : "text-stone-600 hover:text-stone-900"
+            }`}
+          >
+            {name}
+          </button>
+        ))}
       </div>
 
-      {/* Top Moments Section */}
-      <div className="bg-gradient-to-br from-amber-50 to-orange-50 border-2 border-amber-200 rounded-2xl p-6 md:p-8">
-        <div className="flex items-center justify-between mb-6">
-          <div>
-            <h2 className="text-2xl font-semibold text-stone-900 mb-1">
-              Top Moments of {selectedYear}
-            </h2>
-            <p className="text-sm text-stone-600">
-              {topMoments.length === 0
-                ? "No moments available yet"
-                : `${topMoments.length} special ${
-                    topMoments.length === 1 ? "moment" : "moments"
-                  } from your monthly reviews`}
-            </p>
-          </div>
-        </div>
-        {months.length > 0 && (
+      <div role="tabpanel" id="review-panel" aria-labelledby={`review-tab-${tabs.indexOf(tab)}`}>
+        {tab === "Memories" ? (
           <div className="space-y-6">
-            {months.map((month) => {
-              const monthName = format(parseISO(`${month}-01`), "MMMM yyyy");
-              const monthMoments = topMoments.filter((moment) => moment.month === month);
-              return (
-                <div key={month} className="space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-amber-200">
-                    <h3 className="text-lg font-semibold text-stone-800">{monthName}</h3>
-                    {month === currentMonth ? (
-                      <span className="text-sm font-medium text-amber-900">In progress</span>
-                    ) : (
-                      <Link
-                        to={`/monthly-review/${month}`}
-                        state={{ fromYear: selectedYear }}
-                        className="text-sm font-medium text-amber-900 hover:underline"
-                      >
-                        {pending.has(month) ? "Create review" : "Edit review"}
-                      </Link>
-                    )}
-                  </div>
-                  {month === currentMonth && (
-                    <p className="text-sm text-stone-600">
-                      Monthly Review available on {format(addMonths(parseISO(`${month}-01`), 1), "MMMM d, yyyy")}
-                    </p>
-                  )}
-                  {pending.has(month) && <p className="text-sm text-stone-600">Monthly review pending</p>}
-                  {monthMoments.map((m) => {
-                    const currentIndex = topMoments.indexOf(m);
+            {/* Stats Grid - 3 columns on desktop, 2 on mobile */}
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+              <StatCard label="Days practiced" value={summary.daysPracticed} />
+              <StatCard label="Reflections recorded" value={summary.totalReflections} />
+              <StatCard label="Total gratitude items" value={summary.totalItems} />
+              <StatCard label="Longest streak" value={summary.longestStreak} />
+              <StatCard label="Consistency" value={`${summary.consistency}%`} />
+              <StatCard label="Starred moments" value={summary.starredCount} />
+            </div>
+
+            {/* Top Moments Section */}
+            <div className="bg-gradient-to-br from-amber-50 to-orange-50 border-2 border-amber-200 rounded-2xl p-6 md:p-8">
+              <div className="flex items-center justify-between mb-6">
+                <div>
+                  <h2 className="text-2xl font-semibold text-stone-900 mb-1">
+                    Top Moments of {selectedYear}
+                  </h2>
+                  <p className="text-sm text-stone-600">
+                    {topMoments.length === 0
+                      ? "No moments available yet"
+                      : `${topMoments.length} special ${
+                          topMoments.length === 1 ? "moment" : "moments"
+                        } from your monthly reviews`}
+                  </p>
+                </div>
+              </div>
+              {months.length > 0 && (
+                <div className="space-y-6">
+                  {months.map((month) => {
+                    const monthName = format(parseISO(`${month}-01`), "MMMM yyyy");
+                    const monthMoments = topMoments.filter((moment) => moment.month === month);
                     return (
-                      <div
-                        key={`${m.entryId}-${m.itemIndex}`}
-                        className="bg-white border border-amber-200 rounded-xl p-4 shadow-sm hover:shadow-md transition-shadow"
-                      >
-                        <div className="flex items-start gap-3">
-                          <div className="flex-shrink-0 w-8 h-8 bg-amber-100 rounded-full flex items-center justify-center text-amber-700 font-semibold text-sm">
-                            {currentIndex + 1}
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <div className="text-xs font-medium text-amber-700 mb-1.5">
-                              {format(parseISO(m.date), "MMMM d, yyyy")}
-                            </div>
-                            <p className="text-stone-900 leading-relaxed">{m.text}</p>
-                          </div>
+                      <div key={month} className="space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-amber-200">
+                          <h3 className="text-lg font-semibold text-stone-800">{monthName}</h3>
+                          {month === currentMonth ? (
+                            <span className="text-sm font-medium text-amber-900">In progress</span>
+                          ) : (
+                            <Link
+                              to={`/monthly-review/${month}`}
+                              state={{ fromYear: selectedYear }}
+                              className="text-sm font-medium text-amber-900 hover:underline"
+                            >
+                              {pending.has(month) ? "Create review" : "Edit review"}
+                            </Link>
+                          )}
                         </div>
+                        {month === currentMonth && (
+                          <p className="text-sm text-stone-600">
+                            Monthly Review available on {format(addMonths(parseISO(`${month}-01`), 1), "MMMM d, yyyy")}
+                          </p>
+                        )}
+                        {pending.has(month) && <p className="text-sm text-stone-600">Monthly review pending</p>}
+                        {monthMoments.map((m) => {
+                          const currentIndex = topMoments.indexOf(m);
+                          return (
+                            <div
+                              key={`${m.entryId}-${m.itemIndex}`}
+                              className="bg-white border border-amber-200 rounded-xl p-4 shadow-sm hover:shadow-md transition-shadow"
+                            >
+                              <div className="flex items-start gap-3">
+                                <div className="flex-shrink-0 w-8 h-8 bg-amber-100 rounded-full flex items-center justify-center text-amber-700 font-semibold text-sm">
+                                  {currentIndex + 1}
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                  <div className="text-xs font-medium text-amber-700 mb-1.5">
+                                    {format(parseISO(m.date), "MMMM d, yyyy")}
+                                  </div>
+                                  <p className="text-stone-900 leading-relaxed">{m.text}</p>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
                     );
                   })}
                 </div>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-6 rounded-xl border border-stone-200 bg-white p-4 sm:p-6">
+            <p className="text-sm text-stone-600">All questions are optional.</p>
+            {Object.entries(questions).map(([key, label]) => {
+              const field = key as keyof typeof values;
+              return (
+                <label key={field} className="block font-medium text-stone-900">
+                  {label}
+                  <textarea
+                    value={values[field] ?? ""}
+                    onChange={(event) => change(field, event.target.value)}
+                    disabled={saving}
+                    rows={field === "reflectionText" ? 6 : 4}
+                    className="mt-2 block w-full resize-y rounded-lg border border-stone-300 p-4 font-normal focus:outline-none focus:ring-2 focus:ring-stone-500"
+                  />
+                </label>
               );
             })}
           </div>
         )}
       </div>
 
-      {/* Yearly Reflection Section */}
-      <div className="bg-white border border-stone-200 rounded-xl p-6">
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <h3 className="text-lg font-medium text-stone-900 mb-1">Yearly Reflection</h3>
-            <p className="text-sm text-stone-600">Optional: Share your thoughts about this year</p>
-          </div>
+      {(tab !== "Memories" || dirty || status !== "idle") && (
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          <span role="status" className={status === "error" ? "text-sm text-red-700" : "text-sm text-stone-600"}>
+            {status === "error" ? "Could not save your review. Please try again."
+              : status === "saved" ? "Yearly reflection saved"
+              : dirty && !saving ? "Unsaved changes" : ""}
+          </span>
           <button
-            onClick={handleSave}
-            disabled={!reflectionText.trim()}
-            className={`
-              px-4 py-2 rounded-lg transition-colors text-sm font-medium
-              ${
-                reflectionText.trim()
-                  ? "bg-stone-900 text-white hover:bg-stone-800"
-                  : "bg-stone-100 text-stone-400 cursor-not-allowed"
-              }
-            `}
+            onClick={save}
+            disabled={!dirty || saving}
+            className="rounded-lg bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-800 disabled:bg-stone-100 disabled:text-stone-400"
           >
-            Save Reflection
+            {saving ? "Saving..." : "Save Reflection"}
           </button>
         </div>
-        <textarea
-          value={reflectionText}
-          onChange={(e) => setDraft(e.target.value)}
-          placeholder="What patterns do you notice this year? What stood out most? How has your gratitude practice evolved?"
-          className="w-full p-4 border border-stone-300 rounded-lg resize-none focus:outline-none focus:ring-2 focus:ring-stone-500 focus:border-transparent text-stone-900 placeholder-stone-400"
-          rows={6}
-        />
-        {saveMessage && (
-          <div className="mt-3 text-sm text-green-700 flex items-center gap-2">
-            <span>✓</span>
-            <span>{saveMessage}</span>
-          </div>
-        )}
-      </div>
+      )}
 
       {/* Export Section */}
       <div className="bg-stone-50 border border-stone-200 rounded-xl p-6">

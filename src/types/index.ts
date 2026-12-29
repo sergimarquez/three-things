@@ -25,6 +25,8 @@ export type MonthlyReflection = {
 export type YearlyReview = {
   id: string;
   year: string; // Format: "yyyy"
+  reflectionAnswers?: Partial<Record<"worthwhile" | "proudOf" | "learnedAboutYourself" | "challenges", string>>;
+  lookingAheadAnswers?: Partial<Record<"keep" | "leaveBehind" | "explore", string>>;
   reflectionText: string;
   createdAt: string; // ISO date string
 };

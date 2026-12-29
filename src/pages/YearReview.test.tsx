@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import type { Entry, MonthlyReflection } from "../types";
 import { getReviewPromptYear, getReviewYears, getYearSummary, resolveFavorites } from "../utils/entries";
@@ -24,11 +24,8 @@ const data = {
 vi.mock("../hooks/useEntries", () => ({ useEntries: () => data }));
 
 function reviewPage() {
-  return (
-    <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-      <YearReview />
-    </MemoryRouter>
-  );
+  const router = createMemoryRouter([{ path: "/", element: <YearReview /> }]);
+  return <RouterProvider router={router} future={{ v7_startTransition: true }} />;
 }
 
 afterEach(() => {
@@ -65,6 +62,7 @@ it("opens December without monthly reviews and keeps saved years with no entries
   expect(screen.getByText("December 2025")).toBeInTheDocument();
   expect(screen.queryByText("Star only")).toBeNull();
   fireEvent.change(select, { target: { value: "2023" } });
+  fireEvent.click(screen.getByRole("tab", { name: "Reflection" }));
   await waitFor(() => expect(screen.getByDisplayValue("Notes without entries")).toBeInTheDocument());
 });
 

@@ -5,7 +5,7 @@ import { Download, FileText, Table, File, FileCode } from "lucide-react";
 import { Link } from "react-router-dom";
 
 export default function Export() {
-  const { entries, monthlyReflections, yearlyReviews } = useEntries();
+  const { entries, monthlyReflections, yearlyReviews, isLoading } = useEntries();
   const [isExporting, setIsExporting] = useState(false);
   const [exportFormat, setExportFormat] = useState<"json" | "csv" | "txt" | "markdown">("json");
 
@@ -47,6 +47,8 @@ export default function Export() {
       yearlyReviews: yearlyReviews.map((review) => ({
         id: review.id,
         year: review.year,
+        reflectionAnswers: review.reflectionAnswers,
+        lookingAheadAnswers: review.lookingAheadAnswers,
         reflectionText: review.reflectionText,
         createdAt: review.createdAt,
       })),
@@ -179,7 +181,9 @@ export default function Export() {
     },
   ];
 
-  if (entries.length === 0) {
+  if (isLoading) return <p>Loading...</p>;
+
+  if (!entries.length && !monthlyReflections.length && !yearlyReviews.length) {
     return (
       <div className="max-w-2xl mx-auto text-center">
         <div className="bg-white border border-stone-200 rounded-2xl p-8">
@@ -227,7 +231,7 @@ export default function Export() {
         <h2 className="font-medium text-stone-900 mb-6">Choose Format</h2>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {formatOptions.map((format) => {
+          {formatOptions.filter((option) => entries.length || option.value === "json").map((format) => {
             const Icon = format.icon;
             return (
               <label
