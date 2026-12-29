@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAnnualReflection } from "../hooks/useAnnualReflection";
 import { reflectionFields, lookingAheadQuestions } from "../utils/annualQuestions";
 import { buildAnnualReport, renderMarkdown, renderPrintHtml, reviewAvailableOn } from "../utils/annualExport";
@@ -12,14 +12,22 @@ const tabs = ["Memories", "Reflection", "Looking ahead"] as const;
 type Tab = typeof tabs[number];
 
 export default function YearReview() {
-  const { entries, yearlyReviews, monthlyReflections } = useEntries();
+  const { entries, yearlyReviews, monthlyReflections, isLoading } = useEntries();
   const [params] = useSearchParams();
   const [tab, setTab] = useState<Tab>("Memories");
   const years = getReviewYears(entries, monthlyReflections, yearlyReviews);
   const requestedYear = params.get("year");
+  const [defaultYear, setDefaultYear] = useState<string>();
+  const latestYear = years[0];
+
+  // Resolve the default after initial loading, not on every storage refresh.
+  useEffect(() => {
+    if (!isLoading && !defaultYear && latestYear) setDefaultYear(latestYear);
+  }, [isLoading, defaultYear, latestYear]);
+
   const selectedYear = requestedYear && years.includes(requestedYear)
     ? requestedYear
-    : years[0] ?? String(new Date().getFullYear() - 1);
+    : defaultYear ?? latestYear ?? String(new Date().getFullYear() - 1);
 
   return (
     <YearReviewContent

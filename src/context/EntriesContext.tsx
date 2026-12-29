@@ -149,7 +149,12 @@ export function EntriesProvider({ children }: { children: ReactNode }) {
 
         const { valid, errors } = validateEntries(entriesWithIds);
 
-        // Keep validation repairs in memory until an explicit write.
+        // Persist generated IDs and times without touching monthly favorite references.
+        if (valid.length > 0 && errors.some((e) => e.message.includes("repaired automatically"))) {
+          const result = await storageAdapter.set(STORAGE_KEYS.ENTRIES, JSON.stringify(valid));
+          if (!result.success && result.error) setStorageError(result.error);
+        }
+
         setEntries(valid);
         if (errors.length > 0) {
           setValidationErrors((prev) => [...prev, ...errors]);

@@ -231,3 +231,46 @@ it("exports the live draft from every tab without writing it to storage", async 
   expect(saved()).toEqual([legacy]);
   expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
 });
+
+it("keeps the draft on its original year when a refresh adds a newer default", async () => {
+  records.set(key, JSON.stringify([legacy]));
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  open();
+  await screen.findByRole("combobox");
+  openTab("Reflection");
+  write("Additional reflections", "Draft for 2022");
+  const newer = { ...legacy, id: "newer", year: "2023", reflectionText: "Newer notes" };
+  records.set(key, JSON.stringify([legacy, newer]));
+  window.dispatchEvent(new Event("storageDataChanged"));
+  await screen.findByRole("option", { name: "2023" });
+  expect(screen.getByRole("combobox")).toHaveValue("2022");
+  expect(screen.getByLabelText("Additional reflections")).toHaveValue("Draft for 2022");
+  expect(confirm).not.toHaveBeenCalled();
+  await save();
+  expect(saved()).toEqual([{ ...legacy, reflectionText: "Draft for 2022" }, newer]);
+});
+
+it("persists legacy entry repairs once without rewriting monthly favorites", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  const entry = {
+    date: "2022-01-03",
+    items: [{ text: "One" }, { text: "Two" }, { text: "Three" }],
+  };
+  records.set(STORAGE_KEYS.ENTRIES, JSON.stringify([entry]));
+  const monthly = JSON.stringify([{
+    id: "jan", month: "2022-01", selectedFavorites: ["gone-0", "gone-0"],
+    reflectionText: "", createdAt: "2022-02-01",
+  }]);
+  records.set(STORAGE_KEYS.MONTHLY_REFLECTIONS, monthly);
+  const set = vi.spyOn(storage, "set");
+  const page = open();
+  await screen.findByRole("combobox");
+  const repaired = records.get(STORAGE_KEYS.ENTRIES)!;
+  expect(JSON.parse(repaired)).toMatchObject([{ ...entry, id: expect.any(String), time: expect.any(String) }]);
+  page.unmount();
+  open();
+  await screen.findByRole("combobox");
+  expect(set).toHaveBeenCalledTimes(1);
+  expect(records.get(STORAGE_KEYS.ENTRIES)).toBe(repaired);
+  expect(records.get(STORAGE_KEYS.MONTHLY_REFLECTIONS)).toBe(monthly);
+});
