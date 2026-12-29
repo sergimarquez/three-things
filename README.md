@@ -26,7 +26,7 @@ A thoughtful daily gratitude practice app. Simple, focused, and privacy-first.
 
 ### Data Control
 
-- **Export Options** - Download your data in JSON (v1.2.0), CSV, Text, or Markdown
+- **Export Options** - Download your data in JSON (v1.3.0), CSV, Text, or Markdown
 - **Year Review Export** - Export your annual review as PDF or Markdown
 - **Import Backups** - Restore from previous exports with version compatibility checks
 - **Privacy First** - By default, data stays on your device (localStorage), with an optional cloud backup using your own Firebase project
@@ -172,8 +172,8 @@ Tests are located alongside source files (`*.test.ts`) and cover:
 
 3Good uses semantic versioning (SemVer) for data exports and compatibility:
 
-- **Current Version**: v1.2.0
-- **Version Format**: `MAJOR.MINOR.PATCH` (e.g., `1.2.0`)
+- **Current Version**: v1.3.0
+- **Version Format**: `MAJOR.MINOR.PATCH` (e.g., `1.3.0`)
 
 ### Version Strategy
 
