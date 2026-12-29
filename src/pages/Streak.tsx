@@ -1,3 +1,4 @@
+import { getReviewYears } from "../utils/entries";
 import { useState } from "react";
 import {
   format,
@@ -17,10 +18,8 @@ import { TrendingUp, Calendar } from "lucide-react";
 import { Link } from "react-router-dom";
 
 export default function Progress() {
-  const { entries, getYearsWithEntries } = useEntries();
-  const allYearsWithEntries = getYearsWithEntries();
-  const currentYear = new Date().getFullYear();
-  const completedYears = allYearsWithEntries.filter((year) => Number(year) < currentYear);
+  const { entries, monthlyReflections, yearlyReviews } = useEntries();
+  const reviewYears = getReviewYears(entries, monthlyReflections, yearlyReviews);
   const [selectedMonth, setSelectedMonth] = useState(new Date());
 
   const streak = (() => {
@@ -126,6 +125,11 @@ export default function Progress() {
           >
             Begin reflecting
           </Link>
+          {reviewYears.length > 0 && (
+            <Link to="/year-review" className="block mt-4 text-stone-700 hover:underline">
+              Year in Review
+            </Link>
+          )}
         </div>
       </div>
     );
@@ -139,7 +143,7 @@ export default function Progress() {
           <h1 className="text-2xl font-medium text-stone-900 mb-2">Progress</h1>
           <p className="text-stone-600">Your reflection practice over time</p>
         </div>
-        {completedYears.length > 0 && (
+        {reviewYears.length > 0 && (
           <Link
             to="/year-review"
             className="inline-flex items-center gap-2 px-4 py-2 border border-stone-300 text-stone-700 rounded-lg hover:bg-stone-50 transition-colors text-sm font-medium"

@@ -26,6 +26,7 @@ export default function Archive() {
     type: "success" | "error";
     message: string;
   } | null>(null);
+  const [reviewsOnly, setReviewsOnly] = useState(false);
   const [showMonthlyReviews, setShowMonthlyReviews] = useState(true);
   const [isInitialLoad, setIsInitialLoad] = useState(true);
 
@@ -150,17 +151,13 @@ export default function Archive() {
 
     const items: MergedItem[] = [];
 
-    // Add entries
-    filteredEntries.forEach((entry) => {
-      items.push({
-        type: "entry",
-        date: entry.date,
-        data: entry,
+    if (!reviewsOnly) {
+      filteredEntries.forEach((entry) => {
+        items.push({ type: "entry", date: entry.date, data: entry });
       });
-    });
+    }
 
-    // Add monthly reviews (only if showMonthlyReviews is true)
-    if (showMonthlyReviews) {
+    if (reviewsOnly || showMonthlyReviews) {
       monthlyReflections.forEach((reflection) => {
         // Use the last day of the month with a time component to ensure it sorts after entries
         // We'll use a date string that represents end of the last day
@@ -331,7 +328,7 @@ export default function Archive() {
   }
 
   // Only show empty state after loading is complete
-  if (entries.length === 0) {
+  if (entries.length === 0 && monthlyReflections.length === 0) {
     return (
       <div className="max-w-2xl mx-auto text-center animate-[fadeIn_0.3s_ease-out]">
         <div className="bg-white border border-stone-200 rounded-2xl p-8">
@@ -430,7 +427,7 @@ export default function Archive() {
           <h1 className="text-2xl font-medium text-stone-900">Journal</h1>
           <p className="text-stone-600 mt-1">
             {mergedItems.length} {mergedItems.length === 1 ? "item" : "items"}
-            {activeFiltersCount > 0 && ` (filtered)`}
+            {!reviewsOnly && activeFiltersCount > 0 && ` (filtered)`}
           </p>
         </div>
 
@@ -443,26 +440,49 @@ export default function Archive() {
             Import
           </button>
 
-          <button
-            onClick={() => setShowFilters(!showFilters)}
-            className={`
-              inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors
-              ${
-                showFilters || activeFiltersCount > 0
-                  ? "bg-stone-900 text-white"
-                  : "border border-stone-300 text-stone-700 hover:bg-stone-50"
-              }
-            `}
-          >
-            <Filter size={16} />
-            Filters
-            {activeFiltersCount > 0 && (
-              <span className="bg-stone-700 text-xs px-1.5 py-0.5 rounded-full">
-                {activeFiltersCount}
-              </span>
-            )}
-          </button>
+          {!reviewsOnly && (
+            <button
+              onClick={() => setShowFilters(!showFilters)}
+              className={`
+                inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors
+                ${
+                  showFilters || activeFiltersCount > 0
+                    ? "bg-stone-900 text-white"
+                    : "border border-stone-300 text-stone-700 hover:bg-stone-50"
+                }
+              `}
+            >
+              <Filter size={16} />
+              Filters
+              {activeFiltersCount > 0 && (
+                <span className="bg-stone-700 text-xs px-1.5 py-0.5 rounded-full">
+                  {activeFiltersCount}
+                </span>
+              )}
+            </button>
+          )}
         </div>
+      </div>
+
+      <div role="group" aria-label="Journal view" className="mb-6 flex rounded-xl bg-stone-100 p-1 sm:w-fit">
+        {[
+          { label: "All entries", monthly: false },
+          { label: "Monthly reviews", monthly: true },
+        ].map(({ label, monthly }) => {
+          const active = reviewsOnly === monthly;
+          return (
+            <button
+              key={label}
+              aria-pressed={active}
+              onClick={() => setReviewsOnly(monthly)}
+              className={`flex-1 rounded-lg px-3 py-2 text-sm font-medium transition-colors sm:flex-none sm:px-5 ${
+                active ? "bg-white text-stone-900 shadow-sm" : "text-stone-600 hover:text-stone-900"
+              }`}
+            >
+              {label}
+            </button>
+          );
+        })}
       </div>
 
       {/* Hidden file input */}
@@ -517,7 +537,7 @@ export default function Archive() {
       )}
 
       {/* Filters Panel */}
-      {showFilters && (
+      {!reviewsOnly && showFilters && (
         <div className="bg-white border border-stone-200 rounded-xl p-6 mb-8">
           <div className="flex items-center justify-between mb-4">
             <h3 className="font-medium text-stone-900">Filter Reflections</h3>
@@ -706,7 +726,11 @@ export default function Archive() {
         })}
       </div>
 
-      {mergedItems.length === 0 && entries.length > 0 && (
+      {reviewsOnly && mergedItems.length === 0 && (
+        <p className="py-12 text-center text-stone-600">No monthly reviews yet.</p>
+      )}
+
+      {!reviewsOnly && mergedItems.length === 0 && entries.length > 0 && (
         <div className="text-center py-12">
           <p className="text-stone-600 mb-4">No reflections match your current filters</p>
           <button onClick={clearFilters} className="text-stone-900 hover:underline">

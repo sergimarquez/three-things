@@ -1,5 +1,5 @@
 import { format, subDays, parseISO, startOfMonth, endOfMonth, isWithinInterval } from "date-fns";
-import type { Entry, EntryItem, MonthlyReflection } from "../types";
+import type { Entry, EntryItem, MonthlyReflection, YearlyReview } from "../types";
 
 /**
  * Starred item from an entry
@@ -91,44 +91,52 @@ export function getStarredItems(entries: Entry[]): StarredItem[] {
   return starredItems;
 }
 
-/**
- * Get favorites from monthly reflections for a specific year
- */
+export function getReviewYears(
+  entries: Entry[],
+  monthly: MonthlyReflection[],
+  yearly: YearlyReview[],
+  today = new Date()
+): string[] {
+  const latest = today.getFullYear() - (today.getMonth() === 11 ? 0 : 1);
+  const years = new Set([
+    ...getYearsWithEntries(entries),
+    ...monthly.map((review) => review.month.slice(0, 4)),
+    ...yearly.map((review) => review.year),
+  ]);
+  return [...years].filter((year) => Number(year) <= latest).sort().reverse();
+}
+
+export function getReviewPromptYear(today = new Date()): string | null {
+  if (today.getMonth() === 11) return String(today.getFullYear());
+  if (today.getMonth() === 0) return String(today.getFullYear() - 1);
+  return null;
+}
+
+// Match complete keys so IDs containing dashes and malformed index suffixes are unambiguous.
+export function resolveFavorites(entries: Entry[], keys: string[]): StarredItem[] {
+  const items = new Map<string, StarredItem>();
+  for (const entry of entries) {
+    entry.items.forEach((item, itemIndex) => {
+      items.set(`${entry.id}-${itemIndex}`, {
+        entryId: entry.id, itemIndex, date: entry.date, text: item.text,
+      });
+    });
+  }
+  return [...new Set(keys)].flatMap((key) => items.get(key) ?? []);
+}
+
 export function getMonthlyFavoritesForYear(
   entries: Entry[],
   monthlyReflections: MonthlyReflection[],
   year: string
 ): MonthlyFavorite[] {
-  const favorites: MonthlyFavorite[] = [];
-
-  monthlyReflections
-    .filter((r) => r.month.startsWith(year))
-    .forEach((reflection) => {
-      reflection.selectedFavorites.forEach((key) => {
-        const lastDashIndex = key.lastIndexOf("-");
-        if (lastDashIndex === -1) return;
-        const entryId = key.substring(0, lastDashIndex);
-        const itemIndex = parseInt(key.substring(lastDashIndex + 1));
-        if (isNaN(itemIndex)) return;
-        const entry = entries.find((e) => e.id === entryId);
-        if (entry && entry.items[itemIndex]) {
-          favorites.push({
-            entryId,
-            itemIndex,
-            text: entry.items[itemIndex].text,
-            date: entry.date,
-            month: reflection.month,
-          });
-        }
-      });
-    });
-
-  // Sort by date (chronologically, oldest first)
-  return favorites.sort((a, b) => {
-    const dateA = parseISO(a.date).getTime();
-    const dateB = parseISO(b.date).getTime();
-    return dateA - dateB;
-  });
+  const favorites = monthlyReflections
+    .filter((review) => review.month.startsWith(year))
+    .flatMap(({ month, selectedFavorites }) =>
+      resolveFavorites(filterEntriesByMonth(entries, month), selectedFavorites)
+        .map((item) => ({ ...item, month }))
+    );
+  return favorites.sort((a, b) => a.date.localeCompare(b.date));
 }
 
 /**
@@ -189,10 +197,7 @@ export function getYearSummary(
   const yearEntries = filterEntriesByYear(entries, year);
   const uniqueDays = new Set(yearEntries.map((e) => e.date));
   const starredItems = getStarredItems(yearEntries);
-  const monthlyFavorites = getMonthlyFavoritesForYear(entries, monthlyReflections, year);
-
-  // Prefer monthly favorites; fallback to starred items
-  const topMoments = monthlyFavorites.length > 0 ? monthlyFavorites : starredItems;
+  const topMoments = getMonthlyFavoritesForYear(yearEntries, monthlyReflections, year);
 
   const longestStreak = calculateLongestStreak(Array.from(uniqueDays));
   const consistency = calculateYearConsistency(uniqueDays.size, year);

@@ -1,3 +1,4 @@
+import { getReviewPromptYear } from "../utils/entries";
 import { useState, useEffect } from "react";
 import { format, parseISO } from "date-fns";
 import { useNavigate } from "react-router-dom";
@@ -38,7 +39,8 @@ export default function EntryInput() {
     saveEntry,
     hasTodayEntry,
     shouldShowMonthlyReviewPrompt,
-    shouldShowYearlyReviewPrompt,
+    monthlyReflections,
+    yearlyReviews,
     getPreviousMonth,
     isLoading,
     storageError,
@@ -50,7 +52,7 @@ export default function EntryInput() {
   const [dismissedPromptMonth, setDismissedPromptMonth] = useState<string | null>(() => {
     return safeGetItem("three-things-dismissed-month");
   });
-  const [showYearlyReviewBanner, setShowYearlyReviewBanner] = useState(false);
+  const [promptYear, setPromptYear] = useState<string | null>(null);
   const [dismissedYearBanner, setDismissedYearBanner] = useState<string | null>(() => {
     return safeGetItem("three-things-dismissed-year");
   });
@@ -90,61 +92,38 @@ export default function EntryInput() {
     getPreviousMonth,
   ]);
 
-  // Check if we should show yearly review prompt (throughout January)
   useEffect(() => {
-    // Don't check until data is loaded
     if (isLoading) return;
 
     const checkYearlyPrompt = () => {
-      const shouldShow = shouldShowYearlyReviewPrompt();
       const today = new Date();
-      const previousYear = String(today.getFullYear() - 1);
-
-      // Check if user visited review page - if visited yesterday or earlier, don't show today
-      const reviewVisitedKey = `year-review-visited-${previousYear}`;
-      const reviewVisitedDate = safeGetItem(reviewVisitedKey);
-      const todayStr = format(today, "yyyy-MM-dd");
-
-      // Parse dates to compare properly
-      let visitedYesterday = false;
-      if (reviewVisitedDate) {
-        const visitedDate = parseISO(reviewVisitedDate);
-        const todayDate = parseISO(todayStr);
-        // Check if visited date is before today (yesterday or earlier)
-        visitedYesterday = visitedDate < todayDate;
-      }
-
-      // If user visited review page yesterday or earlier, don't show today
-      if (visitedYesterday) {
-        setShowYearlyReviewBanner(false);
+      const year = getReviewPromptYear(today);
+      if (!year || dismissedYearBanner === year || yearlyReviews.some((r) => r.year === year)) {
+        setPromptYear(null);
         return;
       }
 
-      if (shouldShow) {
-        if (dismissedYearBanner !== previousYear && !visitedYesterday) {
-          setShowYearlyReviewBanner(true);
-        } else {
-          setShowYearlyReviewBanner(false);
-        }
-      } else {
-        setShowYearlyReviewBanner(false);
-      }
+      const visited = safeGetItem(`year-review-visited-${year}`);
+      const hasData = entries.some((entry) => entry.date.startsWith(year)) ||
+        monthlyReflections.some((review) => review.month.startsWith(year));
+      setPromptYear(hasData && (!visited || visited >= format(today, "yyyy-MM-dd")) ? year : null);
     };
 
-    // Check immediately
     checkYearlyPrompt();
-
-    // Also check periodically in case date changes (e.g., at midnight)
-    const interval = setInterval(checkYearlyPrompt, 60000); // Check every minute
-
+    const interval = setInterval(checkYearlyPrompt, 60000);
     return () => clearInterval(interval);
-  }, [
-    dismissedYearBanner,
-    dismissedPromptMonth,
-    entries.length,
-    isLoading,
-    shouldShowYearlyReviewPrompt,
-  ]);
+  }, [dismissedYearBanner, entries, monthlyReflections, yearlyReviews, isLoading]);
+
+  const markYearVisited = () => {
+    safeSetItem(`year-review-visited-${promptYear}`, format(new Date(), "yyyy-MM-dd"));
+  };
+
+  const dismissYear = () => {
+    if (!promptYear) return;
+    setDismissedYearBanner(promptYear);
+    safeSetItem("three-things-dismissed-year", promptYear);
+    setPromptYear(null);
+  };
 
   // Listen for monthly review updates
   useEffect(() => {
@@ -239,7 +218,7 @@ export default function EntryInput() {
           </div>
         )}
         {/* Yearly Review - Special once-a-year reminder */}
-        {showYearlyReviewBanner && (
+        {promptYear && (
           <div className="mb-8 text-center">
             <div className="inline-block p-6 bg-gradient-to-br from-amber-50 via-yellow-50 to-orange-50 border border-amber-200/50 rounded-2xl shadow-sm">
               <div className="flex items-center justify-center gap-2 mb-3">
@@ -249,7 +228,7 @@ export default function EntryInput() {
                 </span>
               </div>
               <h3 className="text-lg font-semibold text-stone-900 mb-2">
-                Your {new Date().getFullYear() - 1} Year in Review
+                Your {promptYear} Year in Review
               </h3>
               <p className="text-sm text-stone-600 mb-4 max-w-md">
                 Take a moment to reflect on your year—all your favorite moments and highlights are
@@ -258,17 +237,13 @@ export default function EntryInput() {
               <div className="flex items-center justify-center gap-3">
                 <Link
                   to="/year-review"
+                  onClick={markYearVisited}
                   className="px-5 py-2.5 bg-amber-600 text-white rounded-lg hover:bg-amber-700 transition-all duration-200 hover:scale-105 text-sm font-medium shadow-sm"
                 >
                   Review Your Year
                 </Link>
                 <button
-                  onClick={() => {
-                    const year = String(new Date().getFullYear() - 1);
-                    setShowYearlyReviewBanner(false);
-                    setDismissedYearBanner(year);
-                    safeSetItem("three-things-dismissed-year", year);
-                  }}
+                  onClick={dismissYear}
                   className="px-4 py-2 text-stone-500 hover:text-stone-700 text-sm transition-colors"
                 >
                   Maybe later
@@ -378,17 +353,17 @@ export default function EntryInput() {
       )}
 
       {/* Yearly Review - Special once-a-year reminder */}
-      {showYearlyReviewBanner && (
+      {promptYear && (
         <div className="mb-8 text-center">
           <div className="inline-block p-6 bg-gradient-to-br from-amber-50 via-yellow-50 to-orange-50 border border-amber-200/50 rounded-2xl shadow-sm">
             <div className="flex items-center justify-center gap-2 mb-3">
               <Sparkles size={20} className="text-amber-600" />
               <span className="text-xs font-semibold text-amber-700 uppercase tracking-wide">
-                Happy New Year
+                Once a Year
               </span>
             </div>
             <h3 className="text-lg font-semibold text-stone-900 mb-2">
-              Your {new Date().getFullYear() - 1} Year in Review
+              Your {promptYear} Year in Review
             </h3>
             <p className="text-sm text-stone-600 mb-4 max-w-md">
               Take a moment to reflect on your year—all your favorite moments and highlights are
@@ -397,24 +372,13 @@ export default function EntryInput() {
             <div className="flex items-center justify-center gap-3">
               <Link
                 to="/year-review"
-                onClick={() => {
-                  // Track that user visited review page today (will auto-dismiss tomorrow)
-                  const year = String(new Date().getFullYear() - 1);
-                  const todayStr = format(new Date(), "yyyy-MM-dd");
-                  safeSetItem(`year-review-visited-${year}`, todayStr);
-                  // Don't hide immediately - let it show for the rest of the day
-                }}
+                onClick={markYearVisited}
                 className="px-5 py-2.5 bg-amber-600 text-white rounded-lg hover:bg-amber-700 transition-all duration-200 hover:scale-105 text-sm font-medium shadow-sm"
               >
                 Review Your Year
               </Link>
               <button
-                onClick={() => {
-                  const year = String(new Date().getFullYear() - 1);
-                  setShowYearlyReviewBanner(false);
-                  setDismissedYearBanner(year);
-                  safeSetItem("three-things-dismissed-year", year);
-                }}
+                onClick={dismissYear}
                 className="px-4 py-2 text-stone-500 hover:text-stone-700 text-sm transition-colors"
               >
                 Maybe later

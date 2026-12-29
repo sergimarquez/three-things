@@ -290,6 +290,24 @@ export function validateYearlyReview(review: unknown): { valid: boolean; error?:
     };
   }
 
+  for (const field of ["reflectionAnswers", "lookingAheadAnswers"] as const) {
+    const answers = r[field];
+    if (answers === undefined) continue;
+    if (
+      !answers || typeof answers !== "object" || Array.isArray(answers) ||
+      Object.values(answers).some((answer) => typeof answer !== "string")
+    ) {
+      return {
+        valid: false,
+        error: {
+          type: "invalid_review",
+          message: `Yearly review '${field}' must be an object of text answers`,
+          data: review,
+        },
+      };
+    }
+  }
+
   if (typeof r.createdAt !== "string" || !r.createdAt.trim()) {
     return {
       valid: false,

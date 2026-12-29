@@ -1,3 +1,4 @@
+import { resolveFavorites } from "../utils/entries";
 import { format, parseISO } from "date-fns";
 import { useNavigate } from "react-router-dom";
 import { useEntries } from "../hooks/useEntries";
@@ -15,40 +16,17 @@ type Props = {
 
 export default function MonthlyReviewCard({ reflection }: Props) {
   const navigate = useNavigate();
-  const { entries, getEntriesForMonth } = useEntries();
+  const { getEntriesForMonth } = useEntries();
 
   const monthEntries = getEntriesForMonth(reflection.month);
   const monthDate = parseISO(`${reflection.month}-01`);
   const monthName = format(monthDate, "MMMM yyyy");
 
-  const favoriteItems = reflection.selectedFavorites
-    .map((key) => {
-      // Key format is "entryId-itemIndex", but entryId contains dashes
-      // So we need to split from the end - last part is itemIndex
-      const lastDashIndex = key.lastIndexOf("-");
-      if (lastDashIndex === -1) return null;
-
-      const entryId = key.substring(0, lastDashIndex);
-      const itemIndexStr = key.substring(lastDashIndex + 1);
-      const itemIndex = parseInt(itemIndexStr);
-
-      if (isNaN(itemIndex)) return null;
-
-      const entry = entries.find((e) => e.id === entryId);
-      if (entry && entry.items[itemIndex] !== undefined) {
-        return {
-          key, // Keep the original key for use as React key
-          text: entry.items[itemIndex].text,
-          date: entry.date,
-        };
-      }
-      return null;
-    })
-    .filter(Boolean) as Array<{ key: string; text: string; date: string }>;
+  const favoriteItems = resolveFavorites(monthEntries, reflection.selectedFavorites);
 
   const stats = {
     daysPracticed: monthEntries.length,
-    starredCount: reflection.selectedFavorites.length,
+    starredCount: favoriteItems.length,
   };
 
   const handleEdit = () => {
@@ -72,6 +50,7 @@ export default function MonthlyReviewCard({ reflection }: Props) {
           </div>
         </div>
         <button
+          aria-label={`Edit monthly review for ${monthName}`}
           onClick={handleEdit}
           className="p-2 text-stone-400 hover:text-stone-600 hover:bg-stone-100 rounded-lg transition-colors"
         >
@@ -86,7 +65,7 @@ export default function MonthlyReviewCard({ reflection }: Props) {
           <div className="space-y-2">
             {favoriteItems.map((item) => (
               <div
-                key={item.key}
+                key={`${item.entryId}-${item.itemIndex}`}
                 className="flex items-start gap-2 p-3 bg-white rounded-lg border border-blue-100"
               >
                 <Star

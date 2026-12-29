@@ -1,0 +1,2913 @@
+diff --git a/README.md b/README.md
+index 424dd2c..4457b89 100644
+--- a/README.md
++++ b/README.md
+@@ -26,7 +26,7 @@ A thoughtful daily gratitude practice app. Simple, focused, and privacy-first.
+ 
+ ### Data Control
+ 
+-- **Export Options** - Download your data in JSON (v1.2.0), CSV, Text, or Markdown
++- **Export Options** - Download your data in JSON (v1.3.0), CSV, Text, or Markdown
+ - **Year Review Export** - Export your annual review as PDF or Markdown
+ - **Import Backups** - Restore from previous exports with version compatibility checks
+ - **Privacy First** - By default, data stays on your device (localStorage), with an optional cloud backup using your own Firebase project
+@@ -172,8 +172,8 @@ Tests are located alongside source files (`*.test.ts`) and cover:
+ 
+ 3Good uses semantic versioning (SemVer) for data exports and compatibility:
+ 
+-- **Current Version**: v1.2.0
+-- **Version Format**: `MAJOR.MINOR.PATCH` (e.g., `1.2.0`)
++- **Current Version**: v1.3.0
++- **Version Format**: `MAJOR.MINOR.PATCH` (e.g., `1.3.0`)
+ 
+ ### Version Strategy
+ 
+diff --git a/package-lock.json b/package-lock.json
+index 8864792..2fa1668 100644
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -1,12 +1,12 @@
+ {
+   "name": "three-things",
+-  "version": "0.0.0",
++  "version": "1.3.0",
+   "lockfileVersion": 3,
+   "requires": true,
+   "packages": {
+     "": {
+       "name": "three-things",
+-      "version": "0.0.0",
++      "version": "1.3.0",
+       "dependencies": {
+         "date-fns": "^4.1.0",
+         "firebase": "^12.10.0",
+diff --git a/package.json b/package.json
+index 163d301..3ba8caf 100644
+--- a/package.json
++++ b/package.json
+@@ -1,7 +1,7 @@
+ {
+   "name": "three-things",
+   "private": true,
+-  "version": "0.0.0",
++  "version": "1.3.0",
+   "type": "module",
+   "scripts": {
+     "dev": "vite",
+diff --git a/src/App.tsx b/src/App.tsx
+index 9549b51..d08d3dc 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -1,4 +1,4 @@
+-import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
++import { createBrowserRouter, createRoutesFromElements, Route, RouterProvider } from "react-router-dom";
+ import Layout from "./layout/Layout";
+ import Home from "./pages/Home";
+ import Archive from "./pages/Archive";
+@@ -10,79 +10,81 @@ import MonthlyReviewPage from "./pages/MonthlyReviewPage";
+ import Settings from "./pages/Settings";
+ import ErrorBoundary from "./components/ErrorBoundary";
+ 
++const router = createBrowserRouter(
++  createRoutesFromElements(
++    <Route path="/" element={<Layout />}>
++      <Route
++        index
++        element={
++          <ErrorBoundary>
++            <Home />
++          </ErrorBoundary>
++        }
++      />
++      <Route
++        path="archive"
++        element={
++          <ErrorBoundary>
++            <Archive />
++          </ErrorBoundary>
++        }
++      />
++      <Route
++        path="streak"
++        element={
++          <ErrorBoundary>
++            <Streak />
++          </ErrorBoundary>
++        }
++      />
++      <Route
++        path="export"
++        element={
++          <ErrorBoundary>
++            <Export />
++          </ErrorBoundary>
++        }
++      />
++      <Route
++        path="instructions"
++        element={
++          <ErrorBoundary>
++            <Instructions />
++          </ErrorBoundary>
++        }
++      />
++      <Route
++        path="year-review"
++        element={
++          <ErrorBoundary>
++            <YearReview />
++          </ErrorBoundary>
++        }
++      />
++      <Route
++        path="monthly-review/:month"
++        element={
++          <ErrorBoundary>
++            <MonthlyReviewPage />
++          </ErrorBoundary>
++        }
++      />
++      <Route
++        path="settings"
++        element={
++          <ErrorBoundary>
++            <Settings />
++          </ErrorBoundary>
++        }
++      />
++    </Route>
++  )
++);
++
+ function App() {
+   return (
+     <ErrorBoundary>
+-      <Router>
+-        <Routes>
+-          <Route path="/" element={<Layout />}>
+-            <Route
+-              index
+-              element={
+-                <ErrorBoundary>
+-                  <Home />
+-                </ErrorBoundary>
+-              }
+-            />
+-            <Route
+-              path="archive"
+-              element={
+-                <ErrorBoundary>
+-                  <Archive />
+-                </ErrorBoundary>
+-              }
+-            />
+-            <Route
+-              path="streak"
+-              element={
+-                <ErrorBoundary>
+-                  <Streak />
+-                </ErrorBoundary>
+-              }
+-            />
+-            <Route
+-              path="export"
+-              element={
+-                <ErrorBoundary>
+-                  <Export />
+-                </ErrorBoundary>
+-              }
+-            />
+-            <Route
+-              path="instructions"
+-              element={
+-                <ErrorBoundary>
+-                  <Instructions />
+-                </ErrorBoundary>
+-              }
+-            />
+-            <Route
+-              path="year-review"
+-              element={
+-                <ErrorBoundary>
+-                  <YearReview />
+-                </ErrorBoundary>
+-              }
+-            />
+-            <Route
+-              path="monthly-review/:month"
+-              element={
+-                <ErrorBoundary>
+-                  <MonthlyReviewPage />
+-                </ErrorBoundary>
+-              }
+-            />
+-            <Route
+-              path="settings"
+-              element={
+-                <ErrorBoundary>
+-                  <Settings />
+-                </ErrorBoundary>
+-              }
+-            />
+-          </Route>
+-        </Routes>
+-      </Router>
++      <RouterProvider router={router} />
+     </ErrorBoundary>
+   );
+ }
+diff --git a/src/components/EntryInput.tsx b/src/components/EntryInput.tsx
+index db769c8..aa7f4f5 100644
+--- a/src/components/EntryInput.tsx
++++ b/src/components/EntryInput.tsx
+@@ -1,3 +1,4 @@
++import { getReviewPromptYear } from "../utils/entries";
+ import { useState, useEffect } from "react";
+ import { format, parseISO } from "date-fns";
+ import { useNavigate } from "react-router-dom";
+@@ -38,7 +39,8 @@ export default function EntryInput() {
+     saveEntry,
+     hasTodayEntry,
+     shouldShowMonthlyReviewPrompt,
+-    shouldShowYearlyReviewPrompt,
++    monthlyReflections,
++    yearlyReviews,
+     getPreviousMonth,
+     isLoading,
+     storageError,
+@@ -50,7 +52,7 @@ export default function EntryInput() {
+   const [dismissedPromptMonth, setDismissedPromptMonth] = useState<string | null>(() => {
+     return safeGetItem("three-things-dismissed-month");
+   });
+-  const [showYearlyReviewBanner, setShowYearlyReviewBanner] = useState(false);
++  const [promptYear, setPromptYear] = useState<string | null>(null);
+   const [dismissedYearBanner, setDismissedYearBanner] = useState<string | null>(() => {
+     return safeGetItem("three-things-dismissed-year");
+   });
+@@ -90,61 +92,38 @@ export default function EntryInput() {
+     getPreviousMonth,
+   ]);
+ 
+-  // Check if we should show yearly review prompt (throughout January)
+   useEffect(() => {
+-    // Don't check until data is loaded
+     if (isLoading) return;
+ 
+     const checkYearlyPrompt = () => {
+-      const shouldShow = shouldShowYearlyReviewPrompt();
+       const today = new Date();
+-      const previousYear = String(today.getFullYear() - 1);
+-
+-      // Check if user visited review page - if visited yesterday or earlier, don't show today
+-      const reviewVisitedKey = `year-review-visited-${previousYear}`;
+-      const reviewVisitedDate = safeGetItem(reviewVisitedKey);
+-      const todayStr = format(today, "yyyy-MM-dd");
+-
+-      // Parse dates to compare properly
+-      let visitedYesterday = false;
+-      if (reviewVisitedDate) {
+-        const visitedDate = parseISO(reviewVisitedDate);
+-        const todayDate = parseISO(todayStr);
+-        // Check if visited date is before today (yesterday or earlier)
+-        visitedYesterday = visitedDate < todayDate;
+-      }
+-
+-      // If user visited review page yesterday or earlier, don't show today
+-      if (visitedYesterday) {
+-        setShowYearlyReviewBanner(false);
++      const year = getReviewPromptYear(today);
++      if (!year || dismissedYearBanner === year || yearlyReviews.some((r) => r.year === year)) {
++        setPromptYear(null);
+         return;
+       }
+ 
+-      if (shouldShow) {
+-        if (dismissedYearBanner !== previousYear && !visitedYesterday) {
+-          setShowYearlyReviewBanner(true);
+-        } else {
+-          setShowYearlyReviewBanner(false);
+-        }
+-      } else {
+-        setShowYearlyReviewBanner(false);
+-      }
++      const visited = safeGetItem(`year-review-visited-${year}`);
++      const hasData = entries.some((entry) => entry.date.startsWith(year)) ||
++        monthlyReflections.some((review) => review.month.startsWith(year));
++      setPromptYear(hasData && (!visited || visited >= format(today, "yyyy-MM-dd")) ? year : null);
+     };
+ 
+-    // Check immediately
+     checkYearlyPrompt();
++    const interval = setInterval(checkYearlyPrompt, 60000);
++    return () => clearInterval(interval);
++  }, [dismissedYearBanner, entries, monthlyReflections, yearlyReviews, isLoading]);
+ 
+-    // Also check periodically in case date changes (e.g., at midnight)
+-    const interval = setInterval(checkYearlyPrompt, 60000); // Check every minute
++  const markYearVisited = () => {
++    safeSetItem(`year-review-visited-${promptYear}`, format(new Date(), "yyyy-MM-dd"));
++  };
+ 
+-    return () => clearInterval(interval);
+-  }, [
+-    dismissedYearBanner,
+-    dismissedPromptMonth,
+-    entries.length,
+-    isLoading,
+-    shouldShowYearlyReviewPrompt,
+-  ]);
++  const dismissYear = () => {
++    if (!promptYear) return;
++    setDismissedYearBanner(promptYear);
++    safeSetItem("three-things-dismissed-year", promptYear);
++    setPromptYear(null);
++  };
+ 
+   // Listen for monthly review updates
+   useEffect(() => {
+@@ -239,7 +218,7 @@ export default function EntryInput() {
+           </div>
+         )}
+         {/* Yearly Review - Special once-a-year reminder */}
+-        {showYearlyReviewBanner && (
++        {promptYear && (
+           <div className="mb-8 text-center">
+             <div className="inline-block p-6 bg-gradient-to-br from-amber-50 via-yellow-50 to-orange-50 border border-amber-200/50 rounded-2xl shadow-sm">
+               <div className="flex items-center justify-center gap-2 mb-3">
+@@ -249,7 +228,7 @@ export default function EntryInput() {
+                 </span>
+               </div>
+               <h3 className="text-lg font-semibold text-stone-900 mb-2">
+-                Your {new Date().getFullYear() - 1} Year in Review
++                Your {promptYear} Year in Review
+               </h3>
+               <p className="text-sm text-stone-600 mb-4 max-w-md">
+                 Take a moment to reflect on your year—all your favorite moments and highlights are
+@@ -258,17 +237,13 @@ export default function EntryInput() {
+               <div className="flex items-center justify-center gap-3">
+                 <Link
+                   to="/year-review"
++                  onClick={markYearVisited}
+                   className="px-5 py-2.5 bg-amber-600 text-white rounded-lg hover:bg-amber-700 transition-all duration-200 hover:scale-105 text-sm font-medium shadow-sm"
+                 >
+                   Review Your Year
+                 </Link>
+                 <button
+-                  onClick={() => {
+-                    const year = String(new Date().getFullYear() - 1);
+-                    setShowYearlyReviewBanner(false);
+-                    setDismissedYearBanner(year);
+-                    safeSetItem("three-things-dismissed-year", year);
+-                  }}
++                  onClick={dismissYear}
+                   className="px-4 py-2 text-stone-500 hover:text-stone-700 text-sm transition-colors"
+                 >
+                   Maybe later
+@@ -378,17 +353,17 @@ export default function EntryInput() {
+       )}
+ 
+       {/* Yearly Review - Special once-a-year reminder */}
+-      {showYearlyReviewBanner && (
++      {promptYear && (
+         <div className="mb-8 text-center">
+           <div className="inline-block p-6 bg-gradient-to-br from-amber-50 via-yellow-50 to-orange-50 border border-amber-200/50 rounded-2xl shadow-sm">
+             <div className="flex items-center justify-center gap-2 mb-3">
+               <Sparkles size={20} className="text-amber-600" />
+               <span className="text-xs font-semibold text-amber-700 uppercase tracking-wide">
+-                Happy New Year
++                Once a Year
+               </span>
+             </div>
+             <h3 className="text-lg font-semibold text-stone-900 mb-2">
+-              Your {new Date().getFullYear() - 1} Year in Review
++              Your {promptYear} Year in Review
+             </h3>
+             <p className="text-sm text-stone-600 mb-4 max-w-md">
+               Take a moment to reflect on your year—all your favorite moments and highlights are
+@@ -397,24 +372,13 @@ export default function EntryInput() {
+             <div className="flex items-center justify-center gap-3">
+               <Link
+                 to="/year-review"
+-                onClick={() => {
+-                  // Track that user visited review page today (will auto-dismiss tomorrow)
+-                  const year = String(new Date().getFullYear() - 1);
+-                  const todayStr = format(new Date(), "yyyy-MM-dd");
+-                  safeSetItem(`year-review-visited-${year}`, todayStr);
+-                  // Don't hide immediately - let it show for the rest of the day
+-                }}
++                onClick={markYearVisited}
+                 className="px-5 py-2.5 bg-amber-600 text-white rounded-lg hover:bg-amber-700 transition-all duration-200 hover:scale-105 text-sm font-medium shadow-sm"
+               >
+                 Review Your Year
+               </Link>
+               <button
+-                onClick={() => {
+-                  const year = String(new Date().getFullYear() - 1);
+-                  setShowYearlyReviewBanner(false);
+-                  setDismissedYearBanner(year);
+-                  safeSetItem("three-things-dismissed-year", year);
+-                }}
++                onClick={dismissYear}
+                 className="px-4 py-2 text-stone-500 hover:text-stone-700 text-sm transition-colors"
+               >
+                 Maybe later
+diff --git a/src/components/MonthlyReviewCard.tsx b/src/components/MonthlyReviewCard.tsx
+index d2c056c..58af783 100644
+--- a/src/components/MonthlyReviewCard.tsx
++++ b/src/components/MonthlyReviewCard.tsx
+@@ -1,3 +1,4 @@
++import { resolveFavorites } from "../utils/entries";
+ import { format, parseISO } from "date-fns";
+ import { useNavigate } from "react-router-dom";
+ import { useEntries } from "../hooks/useEntries";
+@@ -15,40 +16,17 @@ type Props = {
+ 
+ export default function MonthlyReviewCard({ reflection }: Props) {
+   const navigate = useNavigate();
+-  const { entries, getEntriesForMonth } = useEntries();
++  const { getEntriesForMonth } = useEntries();
+ 
+   const monthEntries = getEntriesForMonth(reflection.month);
+   const monthDate = parseISO(`${reflection.month}-01`);
+   const monthName = format(monthDate, "MMMM yyyy");
+ 
+-  const favoriteItems = reflection.selectedFavorites
+-    .map((key) => {
+-      // Key format is "entryId-itemIndex", but entryId contains dashes
+-      // So we need to split from the end - last part is itemIndex
+-      const lastDashIndex = key.lastIndexOf("-");
+-      if (lastDashIndex === -1) return null;
+-
+-      const entryId = key.substring(0, lastDashIndex);
+-      const itemIndexStr = key.substring(lastDashIndex + 1);
+-      const itemIndex = parseInt(itemIndexStr);
+-
+-      if (isNaN(itemIndex)) return null;
+-
+-      const entry = entries.find((e) => e.id === entryId);
+-      if (entry && entry.items[itemIndex] !== undefined) {
+-        return {
+-          key, // Keep the original key for use as React key
+-          text: entry.items[itemIndex].text,
+-          date: entry.date,
+-        };
+-      }
+-      return null;
+-    })
+-    .filter(Boolean) as Array<{ key: string; text: string; date: string }>;
++  const favoriteItems = resolveFavorites(monthEntries, reflection.selectedFavorites);
+ 
+   const stats = {
+     daysPracticed: monthEntries.length,
+-    starredCount: reflection.selectedFavorites.length,
++    starredCount: favoriteItems.length,
+   };
+ 
+   const handleEdit = () => {
+@@ -72,6 +50,7 @@ export default function MonthlyReviewCard({ reflection }: Props) {
+           </div>
+         </div>
+         <button
++          aria-label={`Edit monthly review for ${monthName}`}
+           onClick={handleEdit}
+           className="p-2 text-stone-400 hover:text-stone-600 hover:bg-stone-100 rounded-lg transition-colors"
+         >
+@@ -86,7 +65,7 @@ export default function MonthlyReviewCard({ reflection }: Props) {
+           <div className="space-y-2">
+             {favoriteItems.map((item) => (
+               <div
+-                key={item.key}
++                key={`${item.entryId}-${item.itemIndex}`}
+                 className="flex items-start gap-2 p-3 bg-white rounded-lg border border-blue-100"
+               >
+                 <Star
+diff --git a/src/context/EntriesContext.tsx b/src/context/EntriesContext.tsx
+index 47d8124..627721b 100644
+--- a/src/context/EntriesContext.tsx
++++ b/src/context/EntriesContext.tsx
+@@ -102,7 +102,6 @@ type EntriesContextType = {
+ 
+   // Review prompts
+   shouldShowMonthlyReviewPrompt: () => boolean;
+-  shouldShowYearlyReviewPrompt: () => boolean;
+   getPreviousMonth: () => string;
+   getMonthsNeedingReview: () => string[];
+ 
+@@ -129,14 +128,9 @@ export function EntriesProvider({ children }: { children: ReactNode }) {
+   const [isLoading, setIsLoading] = useState(true);
+   const [storageError, setStorageError] = useState<StorageError | null>(null);
+   const [validationErrors, setValidationErrors] = useState<ValidationError[]>([]);
+-  const [dismissedMonth, setDismissedMonth] = useState<string | null>(null);
+ 
+-  const loadEntriesAndDismissed = useCallback(async () => {
+-    const [stored, dismissed] = await Promise.all([
+-      storageAdapter.get(STORAGE_KEYS.ENTRIES),
+-      storageAdapter.get(STORAGE_KEYS.DISMISSED_MONTH),
+-    ]);
+-    setDismissedMonth(dismissed);
++  const loadEntries = useCallback(async () => {
++    const stored = await storageAdapter.get(STORAGE_KEYS.ENTRIES);
+ 
+     if (stored) {
+       try {
+@@ -155,11 +149,7 @@ export function EntriesProvider({ children }: { children: ReactNode }) {
+ 
+         const { valid, errors } = validateEntries(entriesWithIds);
+ 
+-        if (valid.length > 0 && errors.some((e) => e.message.includes("repaired automatically"))) {
+-          const result = await storageAdapter.set(STORAGE_KEYS.ENTRIES, JSON.stringify(valid));
+-          if (!result.success && result.error) setStorageError(result.error);
+-        }
+-
++        // Keep validation repairs in memory until an explicit write.
+         setEntries(valid);
+         if (errors.length > 0) {
+           setValidationErrors((prev) => [...prev, ...errors]);
+@@ -175,23 +165,6 @@ export function EntriesProvider({ children }: { children: ReactNode }) {
+     }
+   }, [storageAdapter]);
+ 
+-  // --------------------------------------------------------------------------
+-  // Load entries and dismissed state on mount
+-  // --------------------------------------------------------------------------
+-  useEffect(() => {
+-    let cancelled = false;
+-
+-    async function load() {
+-      await loadEntriesAndDismissed();
+-      if (!cancelled) setIsLoading(false);
+-    }
+-
+-    load();
+-    return () => {
+-      cancelled = true;
+-    };
+-  }, [loadEntriesAndDismissed]);
+-
+   // --------------------------------------------------------------------------
+   // Load monthly reflections
+   // --------------------------------------------------------------------------
+@@ -239,24 +212,29 @@ export function EntriesProvider({ children }: { children: ReactNode }) {
+   }, [storageAdapter]);
+ 
+   useEffect(() => {
+-    loadMonthlyReflections();
+-    loadYearlyReviews();
++    let cancelled = false;
++    setIsLoading(true);
++    Promise.all([loadEntries(), loadMonthlyReflections(), loadYearlyReviews()]).finally(() => {
++      if (!cancelled) setIsLoading(false);
++    });
++
+     const handleReload = () => {
+       loadMonthlyReflections();
+       loadYearlyReviews();
+     };
+     window.addEventListener("reloadMonthlyReflections", handleReload);
+     const handleStorageDataChanged = () => {
+-      loadEntriesAndDismissed();
++      loadEntries();
+       loadMonthlyReflections();
+       loadYearlyReviews();
+     };
+     window.addEventListener("storageDataChanged", handleStorageDataChanged);
+     return () => {
++      cancelled = true;
+       window.removeEventListener("reloadMonthlyReflections", handleReload);
+       window.removeEventListener("storageDataChanged", handleStorageDataChanged);
+     };
+-  }, [storageAdapter, loadEntriesAndDismissed, loadMonthlyReflections, loadYearlyReviews]);
++  }, [storageAdapter, loadEntries, loadMonthlyReflections, loadYearlyReviews]);
+ 
+   // --------------------------------------------------------------------------
+   // Entry CRUD Operations
+@@ -564,34 +542,6 @@ export function EntriesProvider({ children }: { children: ReactNode }) {
+     return !hasReflection && hasEntries;
+   };
+ 
+-  const shouldShowYearlyReviewPrompt = () => {
+-    const today = new Date();
+-    const isJanuary = today.getMonth() === 0;
+-
+-    if (!isJanuary) return false;
+-
+-    const previousYear = String(today.getFullYear() - 1);
+-    const hasReview = yearlyReviews.some((r) => r.year === previousYear);
+-    const hasEntries = filterEntriesByYear(entries, previousYear).length > 0;
+-
+-    if (!hasEntries || hasReview) return false;
+-
+-    const dayOfMonth = today.getDate();
+-    const decemberMonth = `${previousYear}-12`;
+-    const hasDecemberReview = monthlyReflections.some((r) => r.month === decemberMonth);
+-
+-    if (dayOfMonth === 1) {
+-      return hasDecemberReview;
+-    }
+-
+-    if (dayOfMonth >= 2) {
+-      const decemberDismissed = dismissedMonth === decemberMonth;
+-      return hasDecemberReview || decemberDismissed;
+-    }
+-
+-    return false;
+-  };
+-
+   // --------------------------------------------------------------------------
+   // Context Value
+   // --------------------------------------------------------------------------
+@@ -638,7 +588,6 @@ export function EntriesProvider({ children }: { children: ReactNode }) {
+ 
+     // Review prompts
+     shouldShowMonthlyReviewPrompt,
+-    shouldShowYearlyReviewPrompt,
+     getPreviousMonth,
+     getMonthsNeedingReview,
+ 
+diff --git a/src/hooks/useAnnualReflection.ts b/src/hooks/useAnnualReflection.ts
+new file mode 100644
+index 0000000..5f27710
+--- /dev/null
++++ b/src/hooks/useAnnualReflection.ts
+@@ -0,0 +1,84 @@
++import { useEntries } from "./useEntries";
++import { useEffect, useState } from "react";
++import { useBlocker } from "react-router-dom";
++import { reflectionQuestions, lookingAheadQuestions, type Field } from "../utils/annualQuestions";
++
++type Edits = Partial<Record<Field, string>>;
++
++function mergeAnswers(keys: readonly Field[], stored: Edits = {}, edits: Edits) {
++  const answers = { ...stored };
++  for (const key of keys) {
++    if (edits[key] === undefined) continue;
++    if (edits[key].trim()) answers[key] = edits[key];
++    else delete answers[key];
++  }
++  return Object.keys(answers).length ? answers : undefined;
++}
++
++export function useAnnualReflection(year: string) {
++  const { getYearlyReview, saveYearlyReview, isLoading } = useEntries();
++  const saved = getYearlyReview(year);
++  const [edits, setEdits] = useState<Edits>({});
++  const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
++  const saving = status === "saving";
++  const dirty = Object.keys(edits).length > 0;
++  const stored = {
++    ...saved?.reflectionAnswers,
++    ...saved?.lookingAheadAnswers,
++    reflectionText: saved?.reflectionText ?? "",
++  };
++
++  const blocker = useBlocker(dirty);
++  useEffect(() => {
++    if (blocker.state !== "blocked") return;
++    if (window.confirm("Discard your unsaved changes to this year’s review?")) {
++      blocker.proceed();
++    } else {
++      blocker.reset();
++    }
++  }, [blocker]);
++
++  useEffect(() => {
++    if (!dirty) return;
++    const warn = (event: BeforeUnloadEvent) => {
++      event.preventDefault();
++      event.returnValue = true;
++    };
++    window.addEventListener("beforeunload", warn);
++    return () => window.removeEventListener("beforeunload", warn);
++  }, [dirty]);
++
++  function change(field: Field, value: string) {
++    setStatus("idle");
++    setEdits((prev) => {
++      const next = { ...prev };
++      if (value === (stored[field] ?? "")) delete next[field];
++      else next[field] = value;
++      return next;
++    });
++  }
++
++  const values = { ...stored, ...edits };
++  async function save() {
++    if (!dirty || saving || isLoading) return;
++    setStatus("saving");
++    try {
++      await saveYearlyReview({
++        year,
++        reflectionText: values.reflectionText,
++        reflectionAnswers: mergeAnswers(
++          Object.keys(reflectionQuestions) as Field[], saved?.reflectionAnswers, edits
++        ),
++        lookingAheadAnswers: mergeAnswers(
++          Object.keys(lookingAheadQuestions) as Field[], saved?.lookingAheadAnswers, edits
++        ),
++      });
++      setEdits({});
++      setStatus("saved");
++    } catch {
++      setStatus("error");
++    }
++  }
++
++  return { values, change, save, status, dirty, saving };
++}
+diff --git a/src/pages/AnnualReflection.test.tsx b/src/pages/AnnualReflection.test.tsx
+new file mode 100644
+index 0000000..2c5f02b
+--- /dev/null
++++ b/src/pages/AnnualReflection.test.tsx
+@@ -0,0 +1,233 @@
++import { fireEvent, render, screen, waitFor } from "@testing-library/react";
++import { createMemoryRouter, RouterProvider } from "react-router-dom";
++import { afterEach, expect, it, vi } from "vitest";
++import { EntriesProvider } from "../context/EntriesContext";
++import { STORAGE_KEYS } from "../types";
++import YearReview from "./YearReview";
++import Export from "./Export";
++import Archive from "./Archive";
++
++const records = new Map<string, string>();
++const storage = {
++  get: async (key: string) => records.get(key) ?? null,
++  set: async (key: string, value: string): Promise<{ success: boolean; error?: { type: string; message: string } }> => {
++    records.set(key, value);
++    return { success: true };
++  },
++};
++vi.mock("../context/StorageContext", () => ({ useStorage: () => storage }));
++
++const key = STORAGE_KEYS.YEARLY_REVIEWS;
++const legacy = {
++  id: "original", year: "2022", createdAt: "2023-01-02", reflectionText: "Original notes",
++};
++const saved = () => JSON.parse(records.get(key) ?? "[]");
++const openTab = (name: string) => fireEvent.click(screen.getByRole("tab", { name }));
++const write = (label: string, value: string) =>
++  fireEvent.change(screen.getByLabelText(label), { target: { value } });
++const save = async () => {
++  fireEvent.click(screen.getByRole("button", { name: "Save Reflection" }));
++  await screen.findByText("Yearly reflection saved");
++};
++
++function open(path = "/year-review") {
++  const router = createMemoryRouter([
++    { path: "/year-review", element: <YearReview /> },
++    { path: "/streak", element: <p>Progress page</p> },
++    { path: "/export", element: <Export /> },
++    { path: "/archive", element: <Archive /> },
++  ], { initialEntries: [path] });
++  return render(
++    <EntriesProvider>
++      <RouterProvider router={router} future={{ v7_startTransition: true }} />
++    </EntriesProvider>
++  );
++}
++
++afterEach(() => {
++  records.clear();
++  vi.restoreAllMocks();
++  vi.unstubAllGlobals();
++});
++
++it("keeps edits across tabs and explicitly saves, edits and clears partial answers", async () => {
++  records.set(key, JSON.stringify([legacy]));
++  const page = open();
++  expect(await screen.findByRole("tab", { name: "Memories" })).toHaveAttribute("aria-selected", "true");
++  openTab("Reflection");
++  expect(screen.getAllByRole("textbox")).toHaveLength(5);
++  expect(screen.getByLabelText("Additional reflections")).toHaveValue("Original notes");
++  write("What are you proud of?", "Learning\nto swim");
++  openTab("Looking ahead");
++  expect(screen.getAllByRole("textbox")).toHaveLength(3);
++  write("What would you like to keep?", "Practice");
++  openTab("Memories");
++  openTab("Reflection");
++  expect(screen.getByLabelText("What are you proud of?")).toHaveValue("Learning\nto swim");
++  expect(saved()).toEqual([legacy]);
++  await save();
++  expect(saved()).toEqual([{
++    ...legacy, reflectionAnswers: { proudOf: "Learning\nto swim" },
++    lookingAheadAnswers: { keep: "Practice" },
++  }]);
++  page.unmount();
++  open();
++  await screen.findByRole("tab", { name: "Reflection" });
++  openTab("Reflection");
++  write("What are you proud of?", "Edited");
++  write("Additional reflections", "");
++  openTab("Looking ahead");
++  expect(screen.getByLabelText("What would you like to keep?")).toHaveValue("Practice");
++  write("What would you like to keep?", "");
++  await save();
++  expect(saved()).toEqual([{ ...legacy, reflectionText: "", reflectionAnswers: { proudOf: "Edited" } }]);
++  openTab("Reflection");
++  write("What are you proud of?", "");
++  await save();
++  expect(saved()).toEqual([{ ...legacy, reflectionText: "" }]);
++});
++
++it("warns before reload, leaving or changing years, and isolates drafts by year", async () => {
++  records.set(key, JSON.stringify([legacy, { ...legacy, id: "older", year: "2021", reflectionText: "Older" }]));
++  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
++  open();
++  const select = await screen.findByRole("combobox");
++  openTab("Reflection");
++  write("Additional reflections", "Draft");
++  const unload = new Event("beforeunload", { cancelable: true });
++  window.dispatchEvent(unload);
++  expect(unload.defaultPrevented).toBe(true);
++  fireEvent.click(screen.getByText("Progress"));
++  await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
++  fireEvent.change(select, { target: { value: "2021" } });
++  await waitFor(() => expect(confirm).toHaveBeenCalledTimes(2));
++  expect(select).toHaveValue("2022");
++  expect(screen.getByLabelText("Additional reflections")).toHaveValue("Draft");
++  confirm.mockReturnValue(true);
++  fireEvent.change(select, { target: { value: "2021" } });
++  await screen.findByDisplayValue("Older");
++  expect(saved()[0]).toEqual(legacy);
++  fireEvent.click(screen.getByText("Progress"));
++  await screen.findByText("Progress page");
++  expect(confirm).toHaveBeenCalledTimes(3);
++});
++
++it("retains the draft after a failed save and allows retry", async () => {
++  records.set(key, JSON.stringify([legacy]));
++  open();
++  await screen.findByRole("tab", { name: "Looking ahead" });
++  openTab("Looking ahead");
++  write("What would you like to explore?", "Art");
++  vi.spyOn(storage, "set").mockResolvedValueOnce({
++    success: false, error: { type: "unknown", message: "Failed" },
++  });
++  fireEvent.click(screen.getByText("Save Reflection"));
++  await screen.findByText(/Could not save/);
++  expect(screen.getByLabelText("What would you like to explore?")).toHaveValue("Art");
++  expect(saved()).toEqual([legacy]);
++  await save();
++  expect(saved()[0].lookingAheadAnswers).toEqual({ explore: "Art" });
++});
++
++it("round-trips reviews without journal entries through JSON download and Journal import", async () => {
++  const reviews = [legacy, {
++    ...legacy, year: "2021", id: "older",
++    reflectionAnswers: { worthwhile: "Friends\nFamily", challenges: "Moving" },
++    lookingAheadAnswers: { leaveBehind: "Haste", explore: "Música" },
++  }];
++  records.set(key, JSON.stringify(reviews));
++  const download = vi.fn<(blob: Blob) => string>().mockReturnValue("blob:backup");
++  vi.stubGlobal("URL", class extends URL {
++    static createObjectURL = download;
++    static revokeObjectURL = vi.fn();
++  });
++  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
++  const page = open("/export");
++  fireEvent.click(await screen.findByText("Download Export"));
++  await waitFor(() => expect(download).toHaveBeenCalled());
++  const file = new File([download.mock.calls[0][0]], "backup.json", { type: "application/json" });
++  page.unmount();
++  records.clear();
++  const { container } = open("/archive");
++  await screen.findByText("Your journal is empty");
++  fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [file] } });
++  await waitFor(() => expect(saved()).toEqual(reviews));
++});
++
++it("waits for annual data and preserves untouched answers when a refresh arrives", async () => {
++  let finishLoad!: (value: string) => void;
++  const delayed = new Promise<string>((resolve) => { finishLoad = resolve; });
++  vi.spyOn(storage, "get").mockImplementation(async (name) =>
++    name === key ? delayed : records.get(name) ?? null
++  );
++  open();
++  expect(screen.getByText("Loading...")).toBeInTheDocument();
++  expect(screen.queryByRole("textbox")).toBeNull();
++  finishLoad(JSON.stringify([legacy]));
++  await screen.findByRole("tab", { name: "Reflection" });
++  openTab("Reflection");
++  write("What are you proud of?", "Local draft");
++  const refreshed = {
++    ...legacy, reflectionText: "New notes", lookingAheadAnswers: { keep: "Walks" },
++  };
++  vi.restoreAllMocks();
++  records.set(key, JSON.stringify([refreshed]));
++  window.dispatchEvent(new Event("reloadMonthlyReflections"));
++  await screen.findByDisplayValue("New notes");
++  expect(screen.getByLabelText("What are you proud of?")).toHaveValue("Local draft");
++  await save();
++  expect(saved()).toEqual([{ ...refreshed, reflectionAnswers: { proudOf: "Local draft" } }]);
++});
++
++it("creates a review with only one Looking ahead answer", async () => {
++  records.set(STORAGE_KEYS.ENTRIES, JSON.stringify([{
++    id: "day", date: "2021-08-03", time: "09:15",
++    items: [{ text: "One" }, { text: "Two" }, { text: "Three" }],
++  }]));
++  open();
++  await screen.findByRole("tab", { name: "Looking ahead" });
++  openTab("Looking ahead");
++  write("What would you like to leave behind?", "Rushing");
++  await save();
++  expect(saved()[0]).toMatchObject({
++    year: "2021", reflectionText: "", lookingAheadAnswers: { leaveBehind: "Rushing" },
++  });
++  expect(saved()[0]).not.toHaveProperty("reflectionAnswers");
++});
++
++it("exports the live draft from every tab without writing it to storage", async () => {
++  records.set(key, JSON.stringify([legacy]));
++  const download = vi.fn<(blob: Blob) => string>().mockReturnValue("blob:annual");
++  vi.stubGlobal("URL", class extends URL {
++    static createObjectURL = download;
++    static revokeObjectURL = vi.fn();
++  });
++  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
++  const print = vi.fn();
++  const doc = document.implementation.createHTMLDocument();
++  vi.spyOn(window, "open").mockReturnValue({ document: doc, print, focus: vi.fn() } as unknown as Window);
++  open();
++  await screen.findByRole("tab", { name: "Memories" });
++  openTab("Reflection");
++  write("What are you proud of?", "My draft");
++  write("Additional reflections", "Updated notes");
++  expect(screen.getByText(/Exports include your unsaved changes/)).toBeInTheDocument();
++  openTab("Looking ahead");
++  write("What would you like to explore?", "New places");
++  fireEvent.click(screen.getByRole("button", { name: "Markdown" }));
++  expect(click.mock.instances[0]).toHaveAttribute("download", "year-review-2022.md");
++  const reader = new FileReader();
++  reader.readAsText(download.mock.calls[0][0]);
++  await waitFor(() => expect(reader.readyState).toBe(FileReader.DONE));
++  openTab("Memories");
++  fireEvent.click(screen.getByRole("button", { name: "PDF" }));
++  await waitFor(() => expect(print).toHaveBeenCalledOnce());
++  for (const text of [reader.result, doc.body.textContent]) {
++    expect(text).toContain("My draft");
++    expect(text).toContain("Updated notes");
++    expect(text).toContain("New places");
++    expect(text).not.toContain("Original notes");
++  }
++  expect(saved()).toEqual([legacy]);
++  expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
++});
+diff --git a/src/pages/Archive.tsx b/src/pages/Archive.tsx
+index 6bd15f2..d1fda95 100644
+--- a/src/pages/Archive.tsx
++++ b/src/pages/Archive.tsx
+@@ -26,6 +26,7 @@ export default function Archive() {
+     type: "success" | "error";
+     message: string;
+   } | null>(null);
++  const [reviewsOnly, setReviewsOnly] = useState(false);
+   const [showMonthlyReviews, setShowMonthlyReviews] = useState(true);
+   const [isInitialLoad, setIsInitialLoad] = useState(true);
+ 
+@@ -150,17 +151,13 @@ export default function Archive() {
+ 
+     const items: MergedItem[] = [];
+ 
+-    // Add entries
+-    filteredEntries.forEach((entry) => {
+-      items.push({
+-        type: "entry",
+-        date: entry.date,
+-        data: entry,
++    if (!reviewsOnly) {
++      filteredEntries.forEach((entry) => {
++        items.push({ type: "entry", date: entry.date, data: entry });
+       });
+-    });
++    }
+ 
+-    // Add monthly reviews (only if showMonthlyReviews is true)
+-    if (showMonthlyReviews) {
++    if (reviewsOnly || showMonthlyReviews) {
+       monthlyReflections.forEach((reflection) => {
+         // Use the last day of the month with a time component to ensure it sorts after entries
+         // We'll use a date string that represents end of the last day
+@@ -331,7 +328,7 @@ export default function Archive() {
+   }
+ 
+   // Only show empty state after loading is complete
+-  if (entries.length === 0) {
++  if (entries.length === 0 && monthlyReflections.length === 0) {
+     return (
+       <div className="max-w-2xl mx-auto text-center animate-[fadeIn_0.3s_ease-out]">
+         <div className="bg-white border border-stone-200 rounded-2xl p-8">
+@@ -430,7 +427,7 @@ export default function Archive() {
+           <h1 className="text-2xl font-medium text-stone-900">Journal</h1>
+           <p className="text-stone-600 mt-1">
+             {mergedItems.length} {mergedItems.length === 1 ? "item" : "items"}
+-            {activeFiltersCount > 0 && ` (filtered)`}
++            {!reviewsOnly && activeFiltersCount > 0 && ` (filtered)`}
+           </p>
+         </div>
+ 
+@@ -443,28 +440,51 @@ export default function Archive() {
+             Import
+           </button>
+ 
+-          <button
+-            onClick={() => setShowFilters(!showFilters)}
+-            className={`
+-              inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors
+-              ${
+-                showFilters || activeFiltersCount > 0
+-                  ? "bg-stone-900 text-white"
+-                  : "border border-stone-300 text-stone-700 hover:bg-stone-50"
+-              }
+-            `}
+-          >
+-            <Filter size={16} />
+-            Filters
+-            {activeFiltersCount > 0 && (
+-              <span className="bg-stone-700 text-xs px-1.5 py-0.5 rounded-full">
+-                {activeFiltersCount}
+-              </span>
+-            )}
+-          </button>
++          {!reviewsOnly && (
++            <button
++              onClick={() => setShowFilters(!showFilters)}
++              className={`
++                inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors
++                ${
++                  showFilters || activeFiltersCount > 0
++                    ? "bg-stone-900 text-white"
++                    : "border border-stone-300 text-stone-700 hover:bg-stone-50"
++                }
++              `}
++            >
++              <Filter size={16} />
++              Filters
++              {activeFiltersCount > 0 && (
++                <span className="bg-stone-700 text-xs px-1.5 py-0.5 rounded-full">
++                  {activeFiltersCount}
++                </span>
++              )}
++            </button>
++          )}
+         </div>
+       </div>
+ 
++      <div role="group" aria-label="Journal view" className="mb-6 flex rounded-xl bg-stone-100 p-1 sm:w-fit">
++        {[
++          { label: "All entries", monthly: false },
++          { label: "Monthly reviews", monthly: true },
++        ].map(({ label, monthly }) => {
++          const active = reviewsOnly === monthly;
++          return (
++            <button
++              key={label}
++              aria-pressed={active}
++              onClick={() => setReviewsOnly(monthly)}
++              className={`flex-1 rounded-lg px-3 py-2 text-sm font-medium transition-colors sm:flex-none sm:px-5 ${
++                active ? "bg-white text-stone-900 shadow-sm" : "text-stone-600 hover:text-stone-900"
++              }`}
++            >
++              {label}
++            </button>
++          );
++        })}
++      </div>
++
+       {/* Hidden file input */}
+       <input
+         ref={fileInputRef}
+@@ -517,7 +537,7 @@ export default function Archive() {
+       )}
+ 
+       {/* Filters Panel */}
+-      {showFilters && (
++      {!reviewsOnly && showFilters && (
+         <div className="bg-white border border-stone-200 rounded-xl p-6 mb-8">
+           <div className="flex items-center justify-between mb-4">
+             <h3 className="font-medium text-stone-900">Filter Reflections</h3>
+@@ -706,7 +726,11 @@ export default function Archive() {
+         })}
+       </div>
+ 
+-      {mergedItems.length === 0 && entries.length > 0 && (
++      {reviewsOnly && mergedItems.length === 0 && (
++        <p className="py-12 text-center text-stone-600">No monthly reviews yet.</p>
++      )}
++
++      {!reviewsOnly && mergedItems.length === 0 && entries.length > 0 && (
+         <div className="text-center py-12">
+           <p className="text-stone-600 mb-4">No reflections match your current filters</p>
+           <button onClick={clearFilters} className="text-stone-900 hover:underline">
+diff --git a/src/pages/Export.tsx b/src/pages/Export.tsx
+index 4823273..cf68dd6 100644
+--- a/src/pages/Export.tsx
++++ b/src/pages/Export.tsx
+@@ -5,7 +5,7 @@ import { Download, FileText, Table, File, FileCode } from "lucide-react";
+ import { Link } from "react-router-dom";
+ 
+ export default function Export() {
+-  const { entries, monthlyReflections, yearlyReviews } = useEntries();
++  const { entries, monthlyReflections, yearlyReviews, isLoading } = useEntries();
+   const [isExporting, setIsExporting] = useState(false);
+   const [exportFormat, setExportFormat] = useState<"json" | "csv" | "txt" | "markdown">("json");
+ 
+@@ -47,6 +47,8 @@ export default function Export() {
+       yearlyReviews: yearlyReviews.map((review) => ({
+         id: review.id,
+         year: review.year,
++        reflectionAnswers: review.reflectionAnswers,
++        lookingAheadAnswers: review.lookingAheadAnswers,
+         reflectionText: review.reflectionText,
+         createdAt: review.createdAt,
+       })),
+@@ -179,7 +181,9 @@ export default function Export() {
+     },
+   ];
+ 
+-  if (entries.length === 0) {
++  if (isLoading) return <p>Loading...</p>;
++
++  if (!entries.length && !monthlyReflections.length && !yearlyReviews.length) {
+     return (
+       <div className="max-w-2xl mx-auto text-center">
+         <div className="bg-white border border-stone-200 rounded-2xl p-8">
+@@ -227,7 +231,7 @@ export default function Export() {
+         <h2 className="font-medium text-stone-900 mb-6">Choose Format</h2>
+ 
+         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+-          {formatOptions.map((format) => {
++          {formatOptions.filter((option) => entries.length || option.value === "json").map((format) => {
+             const Icon = format.icon;
+             return (
+               <label
+diff --git a/src/pages/MonthlyReview.test.tsx b/src/pages/MonthlyReview.test.tsx
+new file mode 100644
+index 0000000..974bed4
+--- /dev/null
++++ b/src/pages/MonthlyReview.test.tsx
+@@ -0,0 +1,142 @@
++import { act, fireEvent, render, screen } from "@testing-library/react";
++import { MemoryRouter, Route, Routes } from "react-router-dom";
++import { afterEach, expect, it, vi } from "vitest";
++import Archive from "./Archive";
++import MonthlyReviewPage from "./MonthlyReviewPage";
++
++const save = vi.fn();
++const entries = [1, 2, 3].map((day) => ({
++  id: `entry-${day}`,
++  date: `2024-01-0${day}`,
++  time: "12:00",
++  items: [0, 1, 2].map((index) => ({ text: `Moment ${day}-${index}`, favorite: true })),
++}));
++const starred = entries.flatMap((entry) =>
++  entry.items.map((item, itemIndex) => ({ ...item, entryId: entry.id, itemIndex }))
++);
++const review = {
++  id: "review",
++  month: "2024-01",
++  selectedFavorites: ["entry-1-0"],
++  reflectionText: "January notes",
++  createdAt: "2024-02-01T00:00:00Z",
++};
++
++const data = {
++  entries,
++  monthlyReflections: [review],
++  getEntriesForMonth: () => entries,
++  getStarredItemsForMonth: () => starred,
++  getMonthlyReflection: () => data.monthlyReflections[0],
++  saveMonthlyReflection: save,
++};
++
++vi.mock("../hooks/useEntries", () => ({ useEntries: () => data, DATA_VERSION: "1" }));
++
++function openPage(path = "/monthly-review/2024-01") {
++  render(
++    <MemoryRouter
++      initialEntries={[path]}
++      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
++    >
++      <Routes>
++        <Route path="/archive" element={<Archive />} />
++        <Route path="/monthly-review/:month" element={<MonthlyReviewPage />} />
++      </Routes>
++    </MemoryRouter>
++  );
++}
++
++afterEach(() => {
++  vi.useRealTimers();
++  vi.restoreAllMocks();
++  save.mockClear();
++  data.monthlyReflections = [review];
++});
++
++it("allows temporary over-selection and saves only after returning to five", async () => {
++  vi.useFakeTimers();
++  data.monthlyReflections = [];
++  openPage();
++  const button = screen.getByRole("button", { name: "Save Monthly Review" });
++  expect(button).toBeDisabled();
++  const moments = screen.getAllByRole("button", { name: /Moment \d/ });
++  moments.slice(0, 7).forEach((moment) => fireEvent.click(moment));
++  expect(screen.getByText("7/5")).toBeInTheDocument();
++  expect(screen.getByRole("status")).toHaveTextContent("deselect 2 moments");
++  moments.forEach((moment) => expect(moment).toBeEnabled());
++  expect(button).toBeDisabled();
++  fireEvent.click(button);
++  await act(async () => {
++    await vi.advanceTimersByTimeAsync(500);
++  });
++  expect(save).not.toHaveBeenCalled();
++
++  fireEvent.click(moments[0]);
++  expect(screen.getByRole("status")).toHaveTextContent("deselect 1 moment to continue");
++  expect(button).toBeDisabled();
++  fireEvent.click(moments[1]);
++  expect(screen.getByRole("status")).toBeEmptyDOMElement();
++  expect(button).toBeEnabled();
++  fireEvent.click(button);
++  await act(async () => {
++    await vi.advanceTimersByTimeAsync(500);
++  });
++  expect(save).toHaveBeenCalledWith({
++    month: "2024-01",
++    selectedFavorites: ["entry-1-2", "entry-2-0", "entry-2-1", "entry-2-2", "entry-3-0"],
++    reflectionText: "",
++  });
++});
++
++it("accepts a single selection when fewer than five moments are available", () => {
++  vi.spyOn(data, "getStarredItemsForMonth").mockReturnValue(starred.slice(0, 3));
++  openPage();
++  expect(screen.getByText("1/5")).toBeInTheDocument();
++  expect(screen.getByRole("button", { name: "Save Monthly Review" })).toBeEnabled();
++});
++
++it("keeps the mixed Journal and its filters while providing direct access to reviews", async () => {
++  openPage("/archive");
++  expect(screen.getByText("Moment 2-0")).toBeInTheDocument();
++  expect(screen.getByText("January notes")).toBeInTheDocument();
++  fireEvent.click(screen.getByText("Filters"));
++  fireEvent.click(screen.getByLabelText("Show monthly reviews"));
++  expect(screen.queryByText("January notes")).toBeNull();
++  fireEvent.click(screen.getByText("Monthly reviews"));
++  expect(screen.queryByText("Moment 2-0")).toBeNull();
++  expect(screen.getByText("January notes")).toBeInTheDocument();
++  fireEvent.click(screen.getByText("All entries"));
++  expect(screen.getByLabelText("Show monthly reviews")).not.toBeChecked();
++  fireEvent.click(screen.getByText("Monthly reviews"));
++  fireEvent.click(screen.getByRole("button", { name: "Edit monthly review for January 2024" }));
++  expect(await screen.findByDisplayValue("January notes")).toBeInTheDocument();
++  expect(screen.getByText("1/5")).toBeInTheDocument();
++});
++
++it("shows a dedicated empty state when no monthly reviews exist", () => {
++  data.monthlyReflections = [];
++  openPage("/archive");
++  fireEvent.click(screen.getByText("Monthly reviews"));
++  expect(screen.getByText("No monthly reviews yet.")).toBeInTheDocument();
++});
++
++it("counts only distinct valid selections and retains a saved item without a star", () => {
++  const keys = ["entry-1-2", "entry-1-2", "missing-0", "entry-2-3", "entry-1-0bad"];
++  data.monthlyReflections = [{ ...review, selectedFavorites: keys }];
++  vi.spyOn(data, "getStarredItemsForMonth").mockReturnValue([]);
++  openPage();
++  expect(screen.getByText("1/5")).toBeInTheDocument();
++  fireEvent.click(screen.getByText("Moment 1-2"));
++  expect(screen.getByText("0/5")).toBeInTheDocument();
++  expect(keys).toHaveLength(5);
++  expect(save).not.toHaveBeenCalled();
++});
++
++it("blocks direct links to the current month", () => {
++  vi.useFakeTimers();
++  vi.setSystemTime(new Date(2024, 11, 31, 23, 59));
++  openPage("/monthly-review/2024-12");
++  expect(screen.getByText(/after the month ends/)).toBeInTheDocument();
++  expect(screen.queryByText("Save Monthly Review")).toBeNull();
++});
+diff --git a/src/pages/MonthlyReviewPage.tsx b/src/pages/MonthlyReviewPage.tsx
+index 933e9b6..72863d4 100644
+--- a/src/pages/MonthlyReviewPage.tsx
++++ b/src/pages/MonthlyReviewPage.tsx
+@@ -1,15 +1,32 @@
++import { resolveFavorites } from "../utils/entries";
+ import { useState } from "react";
+-import { useParams, useNavigate, Link } from "react-router-dom";
++import { useParams, useNavigate, useLocation, Link } from "react-router-dom";
+ import { format, parseISO } from "date-fns";
+ import { useEntries } from "../hooks/useEntries";
+ import type { EntryItem, Entry } from "../hooks/useEntries";
+ import { Star, Check, ArrowLeft, Loader2 } from "lucide-react";
+ 
++const MAX_FAVORITES = 5;
++
+ export default function MonthlyReviewPage() {
+   const { month } = useParams<{ month: string }>();
+-  const navigate = useNavigate();
++  const { isLoading } = useEntries();
++  if (!month || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || month >= format(new Date(), "yyyy-MM")) {
++    return (
++      <div className="text-center py-12">
++        <p>Monthly reviews are available after the month ends.</p>
++        <Link to="/archive" className="hover:underline">Back to Journal</Link>
++      </div>
++    );
++  }
++  if (isLoading) return <p>Loading...</p>;
++  return <MonthlyReviewForm key={month} month={month} />;
++}
+ 
+-  // All hooks must be called before any conditional returns (Rules of Hooks)
++function MonthlyReviewForm({ month }: { month: string }) {
++  const navigate = useNavigate();
++  const fromYear = useLocation().state?.fromYear === month.slice(0, 4);
++  const returnTo = fromYear ? `/year-review?year=${month.slice(0, 4)}` : "/archive";
+   const {
+     getEntriesForMonth,
+     getStarredItemsForMonth,
+@@ -18,33 +35,25 @@ export default function MonthlyReviewPage() {
+     updateEntry,
+   } = useEntries();
+ 
+-  // Get data (safe to call even if month is undefined - will return empty)
+-  const monthEntries = month ? getEntriesForMonth(month) : [];
+-  const starredItems = month ? getStarredItemsForMonth(month) : [];
+-  const existingReflection = month ? getMonthlyReflection(month) : undefined;
+-
+-  // All useState hooks must be called unconditionally
+-  const [selectedFavorites, setSelectedFavorites] = useState<string[]>(
+-    existingReflection?.selectedFavorites || []
++  const monthEntries = getEntriesForMonth(month);
++  const starredItems = getStarredItemsForMonth(month);
++  const existingReflection = getMonthlyReflection(month);
++  const [savedItems] = useState(() =>
++    resolveFavorites(monthEntries, existingReflection?.selectedFavorites ?? [])
++  );
++  const [selectedFavorites, setSelectedFavorites] = useState(() =>
++    savedItems.map(({ entryId, itemIndex }) => `${entryId}-${itemIndex}`)
+   );
++  // A saved favorite may have lost its star in the Journal.
++  const candidates = [...starredItems, ...savedItems.filter((item) =>
++    !starredItems.some((star) => star.entryId === item.entryId && star.itemIndex === item.itemIndex)
++  )];
+   const [reflectionText, setReflectionText] = useState(existingReflection?.reflectionText || "");
+   const [viewMode, setViewMode] = useState<"review" | "select">("select");
+   const [saveMessage, setSaveMessage] = useState<string | null>(null);
+   const [isSaving, setIsSaving] = useState(false);
+   const [isSaved, setIsSaved] = useState(false);
+ 
+-  // Now safe to do conditional return after all hooks
+-  if (!month) {
+-    return (
+-      <div className="max-w-4xl mx-auto text-center py-12">
+-        <p className="text-stone-600">Invalid month parameter</p>
+-        <Link to="/archive" className="text-stone-900 hover:underline mt-4 inline-block">
+-          Back to Archive
+-        </Link>
+-      </div>
+-    );
+-  }
+-
+   // Calculate stats
+   const stats = {
+     daysPracticed: monthEntries.length,
+@@ -109,14 +118,17 @@ export default function MonthlyReviewPage() {
+     setSelectedFavorites((prev) => {
+       if (prev.includes(key)) {
+         return prev.filter((k) => k !== key);
+-      } else if (prev.length < 5) {
+-        return [...prev, key];
+       }
+-      return prev;
++      return [...prev, key];
+     });
+   };
+ 
++  const excess = selectedFavorites.length - MAX_FAVORITES;
++  const canSave = selectedFavorites.length > 0 && excess <= 0 && !isSaving && !isSaved;
++
+   const handleSave = async () => {
++    if (!canSave) return;
++
+     setIsSaving(true);
+     setSaveMessage(null);
+     setIsSaved(false);
+@@ -136,7 +148,7 @@ export default function MonthlyReviewPage() {
+ 
+     // Navigate after showing success message
+     setTimeout(() => {
+-      navigate("/archive");
++      navigate(returnTo);
+     }, 2000);
+   };
+ 
+@@ -148,17 +160,17 @@ export default function MonthlyReviewPage() {
+       {/* Header */}
+       <div className="mb-8">
+         <Link
+-          to="/archive"
++          to={returnTo}
+           className="inline-flex items-center gap-2 text-stone-600 hover:text-stone-900 mb-4 transition-colors"
+         >
+           <ArrowLeft size={16} />
+-          Back to Journal
++          Back to {fromYear ? "Year in Review" : "Journal"}
+         </Link>
+         <div className="flex items-center justify-between">
+           <div>
+             <h1 className="text-3xl font-medium text-stone-900">Monthly Review: {monthName}</h1>
+             <p className="text-stone-600 mt-2">
+-              Select your top 5 favorite moments from this month
++              Select up to 5 favorite moments from this month
+             </p>
+           </div>
+         </div>
+@@ -294,11 +306,11 @@ export default function MonthlyReviewPage() {
+                   Select Your Top 5 Favorites
+                 </h2>
+                 <p className="text-stone-600">
+-                  Choose your 5 favorite moments from this month. These will be highlighted in your
++                  Choose up to 5 favorite moments from this month. These will be highlighted in your
+                   monthly review.
+                 </p>
+               </div>
+-              {starredItems.length > 0 && (
++              {candidates.length > 0 && (
+                 <button
+                   onClick={() => setViewMode("review")}
+                   className="px-4 py-2 text-sm border border-stone-300 text-stone-700 rounded-lg hover:bg-stone-50 transition-colors whitespace-nowrap"
+@@ -309,7 +321,7 @@ export default function MonthlyReviewPage() {
+             </div>
+             <div className="pt-4 border-t border-stone-200">
+               <p className="text-sm text-stone-600">
+-                Selected: <strong className="text-stone-900">{selectedFavorites.length}/5</strong>
++                Selected: <strong className="text-stone-900">{selectedFavorites.length}/{MAX_FAVORITES}</strong>
+                 {starredItems.length > 0 && (
+                   <span className="ml-4">
+                     • {starredItems.length} starred moment{starredItems.length !== 1 ? "s" : ""}{" "}
+@@ -317,10 +329,15 @@ export default function MonthlyReviewPage() {
+                   </span>
+                 )}
+               </p>
++              <p role="status" className="text-sm font-medium text-amber-800">
++                {excess > 0 && (
++                  <>Please deselect {excess} {excess === 1 ? "moment" : "moments"} to continue.</>
++                )}
++              </p>
+             </div>
+           </div>
+ 
+-          {starredItems.length === 0 ? (
++          {candidates.length === 0 ? (
+             <div className="text-center py-16 bg-white border border-stone-200 rounded-xl">
+               <Star size={48} className="text-stone-300 mx-auto mb-4" />
+               <p className="text-stone-700 font-medium mb-2">No starred moments yet</p>
+@@ -336,7 +353,7 @@ export default function MonthlyReviewPage() {
+             </div>
+           ) : (
+             <div className="space-y-3">
+-              {starredItems.map((item) => {
++              {candidates.map((item) => {
+                 const key = `${item.entryId}-${item.itemIndex}`;
+                 const isSelected = selectedFavorites.includes(key);
+                 const entry = monthEntries.find((e) => e.id === item.entryId);
+@@ -346,14 +363,12 @@ export default function MonthlyReviewPage() {
+                   <button
+                     key={key}
+                     onClick={() => toggleFavorite(item.entryId, item.itemIndex)}
+-                    disabled={!isSelected && selectedFavorites.length >= 5}
++                    aria-pressed={isSelected}
+                     className={`
+                       w-full text-left p-5 rounded-xl border-2 transition-all
+                       ${
+                         isSelected
+                           ? "border-amber-400 bg-amber-50 shadow-sm"
+-                          : selectedFavorites.length >= 5
+-                          ? "border-stone-200 bg-stone-50 opacity-50 cursor-not-allowed"
+                           : "border-stone-200 bg-white hover:border-stone-300 hover:bg-stone-50"
+                       }
+                     `}
+@@ -402,11 +417,11 @@ export default function MonthlyReviewPage() {
+       <div className="flex items-center gap-3">
+         <button
+           onClick={handleSave}
+-          disabled={selectedFavorites.length === 0 || isSaving || isSaved}
++          disabled={!canSave}
+           className={`
+               flex-1 px-6 py-3 rounded-lg font-medium transition-all duration-200 flex items-center justify-center gap-2
+               ${
+-                selectedFavorites.length === 0 || isSaving || isSaved
++                !canSave
+                   ? isSaved
+                     ? "bg-green-600 text-white cursor-default"
+                     : "bg-stone-100 text-stone-400 cursor-not-allowed"
+@@ -429,7 +444,7 @@ export default function MonthlyReviewPage() {
+           )}
+         </button>
+         <Link
+-          to="/archive"
++          to={returnTo}
+           className="px-6 py-3 border border-stone-300 text-stone-700 rounded-lg hover:bg-stone-50 transition-colors"
+         >
+           Cancel
+diff --git a/src/pages/Streak.tsx b/src/pages/Streak.tsx
+index 3899f8f..dc99fef 100644
+--- a/src/pages/Streak.tsx
++++ b/src/pages/Streak.tsx
+@@ -1,3 +1,4 @@
++import { getReviewYears } from "../utils/entries";
+ import { useState } from "react";
+ import {
+   format,
+@@ -17,10 +18,8 @@ import { TrendingUp, Calendar } from "lucide-react";
+ import { Link } from "react-router-dom";
+ 
+ export default function Progress() {
+-  const { entries, getYearsWithEntries } = useEntries();
+-  const allYearsWithEntries = getYearsWithEntries();
+-  const currentYear = new Date().getFullYear();
+-  const completedYears = allYearsWithEntries.filter((year) => Number(year) < currentYear);
++  const { entries, monthlyReflections, yearlyReviews } = useEntries();
++  const reviewYears = getReviewYears(entries, monthlyReflections, yearlyReviews);
+   const [selectedMonth, setSelectedMonth] = useState(new Date());
+ 
+   const streak = (() => {
+@@ -126,6 +125,11 @@ export default function Progress() {
+           >
+             Begin reflecting
+           </Link>
++          {reviewYears.length > 0 && (
++            <Link to="/year-review" className="block mt-4 text-stone-700 hover:underline">
++              Year in Review
++            </Link>
++          )}
+         </div>
+       </div>
+     );
+@@ -139,7 +143,7 @@ export default function Progress() {
+           <h1 className="text-2xl font-medium text-stone-900 mb-2">Progress</h1>
+           <p className="text-stone-600">Your reflection practice over time</p>
+         </div>
+-        {completedYears.length > 0 && (
++        {reviewYears.length > 0 && (
+           <Link
+             to="/year-review"
+             className="inline-flex items-center gap-2 px-4 py-2 border border-stone-300 text-stone-700 rounded-lg hover:bg-stone-50 transition-colors text-sm font-medium"
+diff --git a/src/pages/YearReview.test.tsx b/src/pages/YearReview.test.tsx
+new file mode 100644
+index 0000000..88531b8
+--- /dev/null
++++ b/src/pages/YearReview.test.tsx
+@@ -0,0 +1,100 @@
++import { fireEvent, render, screen, waitFor } from "@testing-library/react";
++import { createMemoryRouter, RouterProvider } from "react-router-dom";
++import { afterEach, expect, it, vi } from "vitest";
++import type { Entry, MonthlyReflection } from "../types";
++import { getReviewPromptYear, getReviewYears, getYearSummary, resolveFavorites } from "../utils/entries";
++import YearReview from "./YearReview";
++
++const entry: Entry = {
++  id: "entry-with-dashes",
++  date: "2025-11-15",
++  time: "09:00",
++  items: [{ text: "Star only", favorite: true }, { text: "Chosen" }, { text: "Also chosen" }],
++};
++const yearlyReviews = [{
++  id: "annual", year: "2023", reflectionText: "Notes without entries", createdAt: "2024-01-01",
++}];
++const data = {
++  entries: [entry, { ...entry, id: "dec", date: "2025-12-01" }],
++  monthlyReflections: [] as MonthlyReflection[],
++  yearlyReviews,
++  getYearlyReview: (year: string) => yearlyReviews.find((r) => r.year === year),
++  getYearSummary: (year: string) => getYearSummary(data.entries, data.monthlyReflections, year),
++};
++vi.mock("../hooks/useEntries", () => ({ useEntries: () => data }));
++
++function reviewPage() {
++  const router = createMemoryRouter([{ path: "/", element: <YearReview /> }]);
++  return <RouterProvider router={router} future={{ v7_startTransition: true }} />;
++}
++
++afterEach(() => {
++  vi.useRealTimers();
++  data.monthlyReflections = [];
++});
++
++it.each([
++  [new Date(2025, 10, 30, 23, 59), ["2023"], null],
++  [new Date(2025, 11, 1, 0, 0), ["2025", "2023"], "2025"],
++  [new Date(2025, 11, 31, 23, 59), ["2025", "2023"], "2025"],
++  [new Date(2026, 0, 1), ["2025", "2023"], "2025"],
++  [new Date(2026, 1, 1), ["2025", "2023"], null],
++])("uses local year boundaries and reminder dates at %s", (date, years, prompt) => {
++  expect(getReviewYears([entry], [], yearlyReviews, date)).toEqual(years);
++  expect(getReviewPromptYear(date)).toBe(prompt);
++});
++
++it("keeps every valid key once without modifying the source", () => {
++  const keys = ["gone-1", "entry-with-dashes-2", "entry-with-dashes-2", "entry-with-dashes-3",
++    "entry-with-dashes--1", "entry-with-dashes-1junk", "entry-with-dashes-1", "broken"];
++  Object.freeze(keys);
++  expect(resolveFavorites([entry], keys).map((item) => item.text)).toEqual(["Also chosen", "Chosen"]);
++});
++
++it("opens December without monthly reviews and keeps saved years with no entries accessible", async () => {
++  vi.useFakeTimers({ toFake: ["Date"] });
++  vi.setSystemTime(new Date(2025, 11, 1));
++  render(reviewPage());
++  const select = screen.getByRole("combobox");
++  expect(select).toHaveValue("2025");
++  expect(screen.getByText("Monthly review pending")).toBeInTheDocument();
++  expect(screen.getByText("Create review")).toHaveAttribute("href", "/monthly-review/2025-11");
++  expect(screen.getByText("December 2025")).toBeInTheDocument();
++  expect(screen.queryByText("Star only")).toBeNull();
++  fireEvent.change(select, { target: { value: "2023" } });
++  fireEvent.click(screen.getByRole("tab", { name: "Reflection" }));
++  await waitFor(() => expect(screen.getByDisplayValue("Notes without entries")).toBeInTheDocument());
++});
++
++it("updates the monthly selection and never substitutes stars for deleted moments", () => {
++  vi.useFakeTimers();
++  vi.setSystemTime(new Date(2025, 11, 10));
++  const review = {
++    id: "nov", month: "2025-11", createdAt: "2025-12-01", reflectionText: "",
++    selectedFavorites: ["entry-with-dashes-1", "gone-0"],
++  };
++  data.monthlyReflections = [review];
++  const { rerender } = render(reviewPage());
++  expect(screen.getByText("Chosen")).toBeInTheDocument();
++  expect(screen.getByText("Edit review")).toHaveAttribute("href", "/monthly-review/2025-11");
++  data.monthlyReflections = [{ ...review, selectedFavorites: ["gone-0"] }];
++  rerender(reviewPage());
++  expect(screen.queryByText("Chosen")).toBeNull();
++  expect(screen.queryByText("Star only")).toBeNull();
++  expect(screen.getByText("Edit review")).toBeInTheDocument();
++});
++
++it("shows December in progress until the first local midnight of January", () => {
++  vi.useFakeTimers({ toFake: ["Date"] });
++  vi.setSystemTime(new Date(2025, 11, 31, 23, 59, 59));
++  const { container, rerender } = render(reviewPage());
++  expect(screen.getByText("In progress")).toBeInTheDocument();
++  expect(screen.getByText("Monthly Review available on January 1, 2026")).toBeInTheDocument();
++  const decemberLink = () => container.querySelector('a[href="/monthly-review/2025-12"]');
++  expect(decemberLink()).toBeNull();
++
++  vi.setSystemTime(new Date(2026, 0, 1));
++  rerender(reviewPage());
++  expect(screen.queryByText("In progress")).toBeNull();
++  expect(decemberLink()).toHaveTextContent("Create review");
++});
+diff --git a/src/pages/YearReview.tsx b/src/pages/YearReview.tsx
+index 40a1b3c..728a629 100644
+--- a/src/pages/YearReview.tsx
++++ b/src/pages/YearReview.tsx
+@@ -1,116 +1,69 @@
+-import { useEffect, useState } from "react";
+-import type { ReactElement } from "react";
++import { useState } from "react";
++import { useAnnualReflection } from "../hooks/useAnnualReflection";
++import { reflectionFields, lookingAheadQuestions } from "../utils/annualQuestions";
++import { buildAnnualReport, renderMarkdown, renderPrintHtml, reviewAvailableOn } from "../utils/annualExport";
++import { getReviewYears, getMonthsNeedingReview } from "../utils/entries";
+ import { format, parseISO } from "date-fns";
+ import { useEntries } from "../hooks/useEntries";
+ import { Download, BookOpen } from "lucide-react";
+-import { Link } from "react-router-dom";
++import { Link, useSearchParams } from "react-router-dom";
+ 
+-export default function YearReview() {
+-  const {
+-    getYearsWithEntries,
+-    getYearSummary,
+-    getYearlyReview,
+-    saveYearlyReview,
+-    isLoading,
+-    monthlyReflections,
+-  } = useEntries();
+-
+-  const allYearsWithEntries = getYearsWithEntries();
+-  const currentYear = new Date().getFullYear();
+-  const today = new Date();
+-  const isJanuary = today.getMonth() === 0;
+-  const dayOfMonth = today.getDate();
+-
+-  const yearsWithEntries = allYearsWithEntries
+-    .filter((year) => Number(year) < currentYear)
+-    .filter((year) => {
+-      // Check if this year has at least one monthly reflection
+-      return monthlyReflections.some((reflection) => reflection.month.startsWith(year));
+-    });
++const tabs = ["Memories", "Reflection", "Looking ahead"] as const;
++type Tab = typeof tabs[number];
+ 
+-  // If we're in the first week of January, default to previous year for yearly review
+-  const previousYear = String(currentYear - 1);
+-  const shouldDefaultToPreviousYear =
+-    isJanuary && dayOfMonth <= 7 && yearsWithEntries.includes(previousYear);
++export default function YearReview() {
++  const { entries, yearlyReviews, monthlyReflections } = useEntries();
++  const [params] = useSearchParams();
++  const [tab, setTab] = useState<Tab>("Memories");
++  const years = getReviewYears(entries, monthlyReflections, yearlyReviews);
++  const requestedYear = params.get("year");
++  const selectedYear = requestedYear && years.includes(requestedYear)
++    ? requestedYear
++    : years[0] ?? String(new Date().getFullYear() - 1);
+ 
+-  const defaultYear = shouldDefaultToPreviousYear
+-    ? previousYear
+-    : yearsWithEntries[0] || String(currentYear - 1);
++  return (
++    <YearReviewContent
++      key={selectedYear}
++      selectedYear={selectedYear}
++      years={years}
++      tab={tab}
++      setTab={setTab}
++    />
++  );
++}
+ 
+-  const [selectedYear, setSelectedYear] = useState<string>(defaultYear);
+-  const [reflectionText, setReflectionText] = useState("");
++function YearReviewContent({ selectedYear, years, tab, setTab }: {
++  selectedYear: string;
++  years: string[];
++  tab: Tab;
++  setTab: (tab: Tab) => void;
++}) {
++  const { entries, monthlyReflections, getYearSummary, isLoading } = useEntries();
++  const [, setParams] = useSearchParams();
++  const { values, change, save, status, dirty, saving } = useAnnualReflection(selectedYear);
++  const questions = tab === "Reflection" ? reflectionFields : lookingAheadQuestions;
+   const [exporting, setExporting] = useState(false);
+-  const [saveMessage, setSaveMessage] = useState<string | null>(null);
+-
+-  useEffect(() => {
+-    setSelectedYear(defaultYear);
+-  }, [defaultYear]);
+-
+-  // Update reflection text when year changes
+-  useEffect(() => {
+-    const review = getYearlyReview(selectedYear);
+-    setReflectionText(review?.reflectionText || "");
+-  }, [selectedYear]);
+ 
+   const summary = getYearSummary(selectedYear);
+-  const topMoments = summary.topMoments || [];
+-
+-  // Check if selected year has monthly reviews
+-  const hasMonthlyReviews = monthlyReflections.some((reflection) =>
+-    reflection.month.startsWith(selectedYear)
+-  );
+-
+-  const { momentsByMonth, sortedMonths } = (() => {
+-    const grouped = topMoments.reduce((acc, moment) => {
+-      const monthKey = format(parseISO(moment.date), "MMMM yyyy");
+-      if (!acc[monthKey]) {
+-        acc[monthKey] = [];
+-      }
+-      acc[monthKey].push(moment);
+-      return acc;
+-    }, {} as Record<string, typeof topMoments>);
+-
+-    const sorted = Object.keys(grouped).sort((a, b) => {
+-      return parseISO(grouped[a][0].date).getTime() - parseISO(grouped[b][0].date).getTime();
+-    });
+-
+-    return { momentsByMonth: grouped, sortedMonths: sorted };
+-  })();
++  const topMoments = summary.topMoments;
++  const currentMonth = format(new Date(), "yyyy-MM");
++  const pending = new Set(getMonthsNeedingReview(entries, monthlyReflections));
++  const reviewMonths = new Set([...pending, ...monthlyReflections.map((r) => r.month)]);
++  const months = [...reviewMonths]
++    .filter((month) => month.startsWith(selectedYear) && month < currentMonth)
++    .sort();
++  if (currentMonth.startsWith(selectedYear) && entries.some((e) => e.date.startsWith(currentMonth))) {
++    months.push(currentMonth);
++  }
+ 
+-  const handleSave = async () => {
+-    await saveYearlyReview({
+-      year: selectedYear,
+-      reflectionText: reflectionText.trim(),
+-    });
+-    setSaveMessage("Yearly reflection saved");
+-    setTimeout(() => setSaveMessage(null), 2500);
+-  };
++  const getReport = () => buildAnnualReport({
++    summary, values, pending, currentMonth,
++    months: months.filter((month) => entries.some((entry) => entry.date.startsWith(month))),
++  });
+ 
+-  const exportMarkdown = async () => {
++  const exportMarkdown = () => {
+     setExporting(true);
+-    const lines: string[] = [];
+-    lines.push(`# Year in Review ${selectedYear}`);
+-    lines.push("");
+-    lines.push(`- Days practiced: ${summary.daysPracticed}`);
+-    lines.push(`- Reflections recorded: ${summary.totalReflections}`);
+-    lines.push(`- Total gratitude items: ${summary.totalItems}`);
+-    lines.push(`- Longest streak: ${summary.longestStreak}`);
+-    lines.push(`- Consistency: ${summary.consistency}%`);
+-    lines.push(`- Starred moments: ${summary.starredCount}`);
+-    lines.push("");
+-    lines.push("## Top Moments");
+-    if (topMoments.length === 0) {
+-      lines.push("- No moments available");
+-    } else {
+-      topMoments.forEach((m) => {
+-        lines.push(`- ${format(parseISO(m.date), "MMM d")}: ${m.text}`);
+-      });
+-    }
+-    lines.push("");
+-    lines.push("## Reflection");
+-    lines.push(reflectionText || "_(none)_");
+-
+-    const content = lines.join("\n");
++    const content = renderMarkdown(getReport());
+     const blob = new Blob([content], { type: "text/markdown" });
+     const url = URL.createObjectURL(blob);
+     const link = document.createElement("a");
+@@ -132,201 +85,7 @@ export default function YearReview() {
+       return;
+     }
+ 
+-    const html = `
+-      <!DOCTYPE html>
+-      <html>
+-        <head>
+-          <title>Year in Review ${selectedYear} - 3Good</title>
+-          <style>
+-            @media print {
+-              @page { margin: 1.5cm; }
+-            }
+-            body { 
+-              font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif; 
+-              padding: 40px; 
+-              color: #1f2937; 
+-              max-width: 800px;
+-              margin: 0 auto;
+-              line-height: 1.6;
+-            }
+-            h1 { 
+-              font-size: 32px; 
+-              margin: 0 0 8px 0; 
+-              color: #111827;
+-              border-bottom: 3px solid #1f2937;
+-              padding-bottom: 12px;
+-            }
+-            h2 { 
+-              font-size: 20px; 
+-              margin: 32px 0 16px 0; 
+-              color: #374151;
+-            }
+-            h3 {
+-              font-size: 18px;
+-              font-weight: 600;
+-              color: #374151;
+-              margin: 24px 0 12px 0;
+-              padding-bottom: 8px;
+-              border-bottom: 2px solid #e5e7eb;
+-            }
+-            .stats {
+-              display: grid;
+-              grid-template-columns: repeat(3, 1fr);
+-              gap: 16px;
+-              margin: 24px 0;
+-            }
+-            .stat-item {
+-              padding: 16px;
+-              background: #f9fafb;
+-              border: 1px solid #e5e7eb;
+-              border-radius: 8px;
+-            }
+-            .stat-value {
+-              font-size: 24px;
+-              font-weight: 600;
+-              color: #111827;
+-              margin-bottom: 4px;
+-            }
+-            .stat-label {
+-              font-size: 12px;
+-              color: #6b7280;
+-              text-transform: uppercase;
+-              letter-spacing: 0.5px;
+-            }
+-            .moment { 
+-              margin-bottom: 12px; 
+-              padding: 12px; 
+-              border-left: 3px solid #d97706;
+-              background: #fffbeb;
+-              border-radius: 4px;
+-            }
+-            .moment-date { 
+-              color: #92400e; 
+-              font-size: 11px; 
+-              font-weight: 600;
+-              margin-bottom: 4px;
+-              text-transform: uppercase;
+-            }
+-            .moment-text {
+-              color: #1f2937;
+-            }
+-            .reflection {
+-              margin-top: 24px;
+-              padding: 20px;
+-              background: #f9fafb;
+-              border-radius: 8px;
+-              white-space: pre-wrap;
+-            }
+-            .footer {
+-              margin-top: 40px;
+-              padding-top: 20px;
+-              border-top: 1px solid #e5e7eb;
+-              font-size: 12px;
+-              color: #6b7280;
+-              text-align: center;
+-            }
+-          </style>
+-        </head>
+-        <body>
+-          <h1>Year in Review ${selectedYear}</h1>
+-          <p style="color: #6b7280; margin: 0 0 24px 0;">Your gratitude practice journey</p>
+-          
+-          <div class="stats">
+-            <div class="stat-item">
+-              <div class="stat-value">${summary.daysPracticed}</div>
+-              <div class="stat-label">Days Practiced</div>
+-            </div>
+-            <div class="stat-item">
+-              <div class="stat-value">${summary.totalReflections}</div>
+-              <div class="stat-label">Reflections</div>
+-            </div>
+-            <div class="stat-item">
+-              <div class="stat-value">${summary.totalItems}</div>
+-              <div class="stat-label">Gratitude Items</div>
+-            </div>
+-            <div class="stat-item">
+-              <div class="stat-value">${summary.longestStreak}</div>
+-              <div class="stat-label">Longest Streak</div>
+-            </div>
+-            <div class="stat-item">
+-              <div class="stat-value">${summary.consistency}%</div>
+-              <div class="stat-label">Consistency</div>
+-            </div>
+-            <div class="stat-item">
+-              <div class="stat-value">${summary.starredCount}</div>
+-              <div class="stat-label">Starred Moments</div>
+-            </div>
+-          </div>
+-
+-          <h2>Top Moments of ${selectedYear}</h2>
+-          ${
+-            topMoments.length === 0
+-              ? "<p style='color: #6b7280; font-style: italic;'>No moments available.</p>"
+-              : (() => {
+-                  // Group moments by month
+-                  const pdfMomentsByMonth: Record<string, typeof topMoments> = {};
+-                  topMoments.forEach((moment) => {
+-                    const monthKey = format(parseISO(moment.date), "MMMM yyyy");
+-                    if (!pdfMomentsByMonth[monthKey]) {
+-                      pdfMomentsByMonth[monthKey] = [];
+-                    }
+-                    pdfMomentsByMonth[monthKey].push(moment);
+-                  });
+-
+-                  // Sort months chronologically
+-                  const pdfSortedMonths = Object.keys(pdfMomentsByMonth).sort((a, b) => {
+-                    return (
+-                      parseISO(pdfMomentsByMonth[a][0].date).getTime() -
+-                      parseISO(pdfMomentsByMonth[b][0].date).getTime()
+-                    );
+-                  });
+-
+-                  // Build HTML with month groupings
+-                  let globalIndex = 0;
+-                  return pdfSortedMonths
+-                    .map((monthKey) => {
+-                      const monthMoments = pdfMomentsByMonth[monthKey];
+-                      const monthHtml = `
+-                        <h3>${monthKey}</h3>
+-                        ${monthMoments
+-                          .map((m) => {
+-                            globalIndex++;
+-                            return `
+-                              <div class="moment">
+-                                <div class="moment-date">${format(
+-                                  parseISO(m.date),
+-                                  "MMMM d, yyyy"
+-                                )} • #${globalIndex}</div>
+-                                <div class="moment-text">${m.text}</div>
+-                              </div>
+-                            `;
+-                          })
+-                          .join("")}
+-                      `;
+-                      return monthHtml;
+-                    })
+-                    .join("");
+-                })()
+-          }
+-          
+-          ${
+-            reflectionText
+-              ? `
+-            <h2>Reflection</h2>
+-            <div class="reflection">${reflectionText.replace(/\n/g, "<br/>")}</div>
+-          `
+-              : ""
+-          }
+-          
+-          <div class="footer">
+-            Generated by 3Good on ${format(new Date(), "MMMM d, yyyy")}<br/>
+-            <a href="https://3good.app" style="color: #6b7280; text-decoration: none;">3good.app</a>
+-          </div>
+-        </body>
+-      </html>
+-    `;
+-
+-    printWindow.document.write(html);
++    printWindow.document.write(renderPrintHtml(getReport()));
+     printWindow.document.close();
+ 
+     // Wait for content to load, then print
+@@ -350,15 +109,14 @@ export default function YearReview() {
+     );
+   }
+ 
+-  // If there are no completed years with entries, show a message
+-  if (yearsWithEntries.length === 0) {
++  if (years.length === 0) {
+     return (
+       <div className="max-w-4xl mx-auto animate-[fadeIn_0.3s_ease-out]">
+         <div className="flex items-center justify-center min-h-[400px]">
+           <div className="text-center">
+             <h2 className="text-xl font-medium text-stone-900 mb-2">No Year in Review Available</h2>
+             <p className="text-stone-600 mb-6">
+-              You need to complete monthly reviews for a completed year to create a year in review.
++              Year in Review opens on December 1 for years with journal entries or saved reviews.
+             </p>
+             <Link
+               to="/archive"
+@@ -373,32 +131,6 @@ export default function YearReview() {
+     );
+   }
+ 
+-  // If selected year doesn't have monthly reviews, show a message
+-  if (!hasMonthlyReviews) {
+-    return (
+-      <div className="max-w-4xl mx-auto animate-[fadeIn_0.3s_ease-out]">
+-        <div className="flex items-center justify-center min-h-[400px]">
+-          <div className="text-center">
+-            <h2 className="text-xl font-medium text-stone-900 mb-2">
+-              Complete Monthly Reviews First
+-            </h2>
+-            <p className="text-stone-600 mb-6">
+-              To create a year in review for {selectedYear}, you need to complete at least one
+-              monthly review from that year. Monthly reviews help you select your favorite moments.
+-            </p>
+-            <Link
+-              to="/archive"
+-              className="inline-flex items-center gap-2 px-4 py-2 bg-stone-900 text-white rounded-lg hover:bg-stone-800 transition-colors"
+-            >
+-              <BookOpen size={16} />
+-              Go to Archive
+-            </Link>
+-          </div>
+-        </div>
+-      </div>
+-    );
+-  }
+-
+   return (
+     <div className="max-w-4xl mx-auto animate-[fadeIn_0.3s_ease-out] space-y-6">
+       <div className="flex items-center justify-between">
+@@ -420,126 +152,174 @@ export default function YearReview() {
+           <span className="text-sm text-stone-600">Select year</span>
+           <select
+             value={selectedYear}
+-            onChange={(e) => setSelectedYear(e.target.value)}
++            aria-label="Select year"
++            onChange={(e) => {
++              setParams({ year: e.target.value }, { replace: true });
++            }}
+             className="px-3 py-2 border border-stone-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-stone-500 focus:border-transparent"
+           >
+-            {yearsWithEntries.map((year) => (
++            {years.map((year) => (
+               <option key={year} value={year}>
+                 {year}
+               </option>
+             ))}
+           </select>
+         </div>
+-        {saveMessage && <span className="text-sm text-green-700">{saveMessage}</span>}
+       </div>
+ 
+-      {/* Stats Grid - 3 columns on desktop, 2 on mobile */}
+-      <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+-        <StatCard label="Days practiced" value={summary.daysPracticed} />
+-        <StatCard label="Reflections recorded" value={summary.totalReflections} />
+-        <StatCard label="Total gratitude items" value={summary.totalItems} />
+-        <StatCard label="Longest streak" value={summary.longestStreak} />
+-        <StatCard label="Consistency" value={`${summary.consistency}%`} />
+-        <StatCard label="Starred moments" value={summary.starredCount} />
++      <div role="tablist" aria-label="Year in Review" className="grid grid-cols-3 gap-1 rounded-xl bg-stone-100 p-1">
++        {tabs.map((name, index) => (
++          <button
++            key={name}
++            role="tab"
++            id={`review-tab-${index}`}
++            aria-selected={tab === name}
++            aria-controls="review-panel"
++            tabIndex={tab === name ? 0 : -1}
++            onClick={() => setTab(name)}
++            onKeyDown={(event) => {
++              const next = {
++                ArrowRight: (index + 1) % tabs.length,
++                ArrowLeft: (index + tabs.length - 1) % tabs.length,
++                Home: 0,
++                End: tabs.length - 1,
++              }[event.key];
++              if (next === undefined) return;
++              event.preventDefault();
++              setTab(tabs[next]);
++              document.getElementById(`review-tab-${next}`)?.focus();
++            }}
++            className={`rounded-lg px-1 py-2 text-xs sm:text-sm font-medium transition-colors ${
++              tab === name ? "bg-white text-stone-900 shadow-sm" : "text-stone-600 hover:text-stone-900"
++            }`}
++          >
++            {name}
++          </button>
++        ))}
+       </div>
+ 
+-      {/* Top Moments Section */}
+-      <div className="bg-gradient-to-br from-amber-50 to-orange-50 border-2 border-amber-200 rounded-2xl p-6 md:p-8">
+-        <div className="flex items-center justify-between mb-6">
+-          <div>
+-            <h2 className="text-2xl font-semibold text-stone-900 mb-1">
+-              Top Moments of {selectedYear}
+-            </h2>
+-            <p className="text-sm text-stone-600">
+-              {topMoments.length === 0
+-                ? "No moments available yet"
+-                : `${topMoments.length} special ${
+-                    topMoments.length === 1 ? "moment" : "moments"
+-                  } from your monthly reviews`}
+-            </p>
+-          </div>
+-        </div>
+-        {topMoments.length > 0 && (
++      <div role="tabpanel" id="review-panel" aria-labelledby={`review-tab-${tabs.indexOf(tab)}`}>
++        {tab === "Memories" ? (
+           <div className="space-y-6">
+-            {sortedMonths.reduce((acc, monthKey, monthGroupIdx) => {
+-              const monthMoments = momentsByMonth[monthKey];
+-              const startIndex =
+-                monthGroupIdx === 0
+-                  ? 0
+-                  : sortedMonths
+-                      .slice(0, monthGroupIdx)
+-                      .reduce((sum, key) => sum + momentsByMonth[key].length, 0);
++            {/* Stats Grid - 3 columns on desktop, 2 on mobile */}
++            <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
++              <StatCard label="Days practiced" value={summary.daysPracticed} />
++              <StatCard label="Reflections recorded" value={summary.totalReflections} />
++              <StatCard label="Total gratitude items" value={summary.totalItems} />
++              <StatCard label="Longest streak" value={summary.longestStreak} />
++              <StatCard label="Consistency" value={`${summary.consistency}%`} />
++              <StatCard label="Starred moments" value={summary.starredCount} />
++            </div>
+ 
+-              acc.push(
+-                <div key={monthKey} className="space-y-3">
+-                  <h3 className="text-lg font-semibold text-stone-800 mb-3 pb-2 border-b border-amber-200">
+-                    {monthKey}
+-                  </h3>
+-                  {monthMoments.map((m, monthIdx) => {
+-                    const currentIndex = startIndex + monthIdx;
++            {/* Top Moments Section */}
++            <div className="bg-gradient-to-br from-amber-50 to-orange-50 border-2 border-amber-200 rounded-2xl p-6 md:p-8">
++              <div className="flex items-center justify-between mb-6">
++                <div>
++                  <h2 className="text-2xl font-semibold text-stone-900 mb-1">
++                    Top Moments of {selectedYear}
++                  </h2>
++                  <p className="text-sm text-stone-600">
++                    {topMoments.length === 0
++                      ? "No moments available yet"
++                      : `${topMoments.length} special ${
++                          topMoments.length === 1 ? "moment" : "moments"
++                        } from your monthly reviews`}
++                  </p>
++                </div>
++              </div>
++              {months.length > 0 && (
++                <div className="space-y-6">
++                  {months.map((month) => {
++                    const monthName = format(parseISO(`${month}-01`), "MMMM yyyy");
++                    const monthMoments = topMoments.filter((moment) => moment.month === month);
+                     return (
+-                      <div
+-                        key={`${m.entryId}-${m.itemIndex}`}
+-                        className="bg-white border border-amber-200 rounded-xl p-4 shadow-sm hover:shadow-md transition-shadow"
+-                      >
+-                        <div className="flex items-start gap-3">
+-                          <div className="flex-shrink-0 w-8 h-8 bg-amber-100 rounded-full flex items-center justify-center text-amber-700 font-semibold text-sm">
+-                            {currentIndex + 1}
+-                          </div>
+-                          <div className="flex-1 min-w-0">
+-                            <div className="text-xs font-medium text-amber-700 mb-1.5">
+-                              {format(parseISO(m.date), "MMMM d, yyyy")}
+-                            </div>
+-                            <p className="text-stone-900 leading-relaxed">{m.text}</p>
+-                          </div>
++                      <div key={month} className="space-y-3">
++                        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-amber-200">
++                          <h3 className="text-lg font-semibold text-stone-800">{monthName}</h3>
++                          {month === currentMonth ? (
++                            <span className="text-sm font-medium text-amber-900">In progress</span>
++                          ) : (
++                            <Link
++                              to={`/monthly-review/${month}`}
++                              state={{ fromYear: selectedYear }}
++                              className="text-sm font-medium text-amber-900 hover:underline"
++                            >
++                              {pending.has(month) ? "Create review" : "Edit review"}
++                            </Link>
++                          )}
+                         </div>
++                        {month === currentMonth && (
++                          <p className="text-sm text-stone-600">
++                            Monthly Review available on {reviewAvailableOn(month)}
++                          </p>
++                        )}
++                        {pending.has(month) && <p className="text-sm text-stone-600">Monthly review pending</p>}
++                        {monthMoments.map((m) => {
++                          const currentIndex = topMoments.indexOf(m);
++                          return (
++                            <div
++                              key={`${m.entryId}-${m.itemIndex}`}
++                              className="bg-white border border-amber-200 rounded-xl p-4 shadow-sm hover:shadow-md transition-shadow"
++                            >
++                              <div className="flex items-start gap-3">
++                                <div className="flex-shrink-0 w-8 h-8 bg-amber-100 rounded-full flex items-center justify-center text-amber-700 font-semibold text-sm">
++                                  {currentIndex + 1}
++                                </div>
++                                <div className="flex-1 min-w-0">
++                                  <div className="text-xs font-medium text-amber-700 mb-1.5">
++                                    {format(parseISO(m.date), "MMMM d, yyyy")}
++                                  </div>
++                                  <p className="text-stone-900 leading-relaxed">{m.text}</p>
++                                </div>
++                              </div>
++                            </div>
++                          );
++                        })}
+                       </div>
+                     );
+                   })}
+                 </div>
++              )}
++            </div>
++          </div>
++        ) : (
++          <div className="space-y-6 rounded-xl border border-stone-200 bg-white p-4 sm:p-6">
++            <p className="text-sm text-stone-600">All questions are optional.</p>
++            {Object.entries(questions).map(([key, label]) => {
++              const field = key as keyof typeof values;
++              return (
++                <label key={field} className="block font-medium text-stone-900">
++                  {label}
++                  <textarea
++                    value={values[field] ?? ""}
++                    onChange={(event) => change(field, event.target.value)}
++                    disabled={saving}
++                    rows={field === "reflectionText" ? 6 : 4}
++                    className="mt-2 block w-full resize-y rounded-lg border border-stone-300 p-4 font-normal focus:outline-none focus:ring-2 focus:ring-stone-500"
++                  />
++                </label>
+               );
+-              return acc;
+-            }, [] as ReactElement[])}
++            })}
+           </div>
+         )}
+       </div>
+ 
+-      {/* Yearly Reflection Section */}
+-      <div className="bg-white border border-stone-200 rounded-xl p-6">
+-        <div className="flex items-center justify-between mb-4">
+-          <div>
+-            <h3 className="text-lg font-medium text-stone-900 mb-1">Yearly Reflection</h3>
+-            <p className="text-sm text-stone-600">Optional: Share your thoughts about this year</p>
+-          </div>
++      {(tab !== "Memories" || dirty || status !== "idle") && (
++        <div className="flex flex-wrap items-center justify-end gap-3">
++          <span role="status" className={status === "error" ? "text-sm text-red-700" : "text-sm text-stone-600"}>
++            {status === "error" ? "Could not save your review. Please try again."
++              : status === "saved" ? "Yearly reflection saved"
++              : dirty && !saving ? "Unsaved changes" : ""}
++          </span>
+           <button
+-            onClick={handleSave}
+-            disabled={!reflectionText.trim()}
+-            className={`
+-              px-4 py-2 rounded-lg transition-colors text-sm font-medium
+-              ${
+-                reflectionText.trim()
+-                  ? "bg-stone-900 text-white hover:bg-stone-800"
+-                  : "bg-stone-100 text-stone-400 cursor-not-allowed"
+-              }
+-            `}
++            onClick={save}
++            disabled={!dirty || saving}
++            className="rounded-lg bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-800 disabled:bg-stone-100 disabled:text-stone-400"
+           >
+-            Save Reflection
++            {saving ? "Saving..." : "Save Reflection"}
+           </button>
+         </div>
+-        <textarea
+-          value={reflectionText}
+-          onChange={(e) => setReflectionText(e.target.value)}
+-          placeholder="What patterns do you notice this year? What stood out most? How has your gratitude practice evolved?"
+-          className="w-full p-4 border border-stone-300 rounded-lg resize-none focus:outline-none focus:ring-2 focus:ring-stone-500 focus:border-transparent text-stone-900 placeholder-stone-400"
+-          rows={6}
+-        />
+-        {saveMessage && (
+-          <div className="mt-3 text-sm text-green-700 flex items-center gap-2">
+-            <span>✓</span>
+-            <span>{saveMessage}</span>
+-          </div>
+-        )}
+-      </div>
++      )}
+ 
+       {/* Export Section */}
+       <div className="bg-stone-50 border border-stone-200 rounded-xl p-6">
+@@ -547,6 +327,11 @@ export default function YearReview() {
+           <div>
+             <h4 className="font-medium text-stone-900 mb-1">Export Your Review</h4>
+             <p className="text-sm text-stone-600">Download your {selectedYear} year in review</p>
++            {dirty && (
++              <p className="mt-2 text-sm font-medium text-amber-800">
++                Exports include your unsaved changes. Exporting does not save your review.
++              </p>
++            )}
+           </div>
+           <div className="flex gap-3">
+             <button
+diff --git a/src/types/index.ts b/src/types/index.ts
+index 5da1500..b8b1ee0 100644
+--- a/src/types/index.ts
++++ b/src/types/index.ts
+@@ -25,6 +25,8 @@ export type MonthlyReflection = {
+ export type YearlyReview = {
+   id: string;
+   year: string; // Format: "yyyy"
++  reflectionAnswers?: Partial<Record<"worthwhile" | "proudOf" | "learnedAboutYourself" | "challenges", string>>;
++  lookingAheadAnswers?: Partial<Record<"keep" | "leaveBehind" | "explore", string>>;
+   reflectionText: string;
+   createdAt: string; // ISO date string
+ };
+@@ -54,4 +56,4 @@ export const STORAGE_KEYS = {
+   DISMISSED_YEAR: "three-things-dismissed-year",
+ } as const;
+ 
+-export const DATA_VERSION = "1.2.0";
++export const DATA_VERSION = "1.3.0";
+diff --git a/src/utils/annualExport.test.ts b/src/utils/annualExport.test.ts
+new file mode 100644
+index 0000000..2deb132
+--- /dev/null
++++ b/src/utils/annualExport.test.ts
+@@ -0,0 +1,95 @@
++import { expect, it } from "vitest";
++import type { Entry, MonthlyReflection } from "../types";
++import { getYearSummary } from "./entries";
++import { buildAnnualReport, renderMarkdown, renderPrintHtml } from "./annualExport";
++
++function entry(id: string, date: string, text: string): Entry {
++  return {
++    id, date, time: "09:00",
++    items: [{ text }, { text: "Star only", favorite: true }, { text: "Other" }],
++  };
++}
++
++function review(month: string, selectedFavorites: string[]): MonthlyReflection {
++  return { id: month, month, selectedFavorites, reflectionText: "", createdAt: "2025-01-01" };
++}
++
++const empty = {
++  summary: getYearSummary([], [], "2025"),
++  months: [],
++  currentMonth: "2025-12",
++  pending: new Set<string>(),
++  values: {},
++};
++
++function printDocument(report: ReturnType<typeof buildAnnualReport>) {
++  return new DOMParser().parseFromString(renderPrintHtml(report), "text/html");
++}
++
++it("groups only resolved monthly favorites in chronological order in both formats", () => {
++  const summary = getYearSummary([
++    entry("later", "2025-03-20", "Later"),
++    entry("first-id", "2025-01-02", "First"),
++    entry("earlier", "2025-03-01", "Earlier"),
++  ], [
++    review("2025-03", ["later-0", "earlier-0", "later-0", "gone-1", "later-9"]),
++    review("2025-01", ["first-id-0", "first-id-1bad"]),
++  ], "2025");
++  const report = buildAnnualReport({ ...empty, summary, months: ["2025-03", "2025-01"] });
++  const md = renderMarkdown(report);
++  const doc = printDocument(report);
++  expect(doc.title).toBe("Year in Review 2025 - 3Good");
++  expect(doc.querySelector(".footer a")?.getAttribute("href")).toBe("https://threegood.netlify.app/");
++  expect(doc.querySelectorAll(".stat-item")).toHaveLength(6);
++  expect(md).toContain("Total gratitude items: 9");
++  for (const text of [md, doc.body.textContent!]) {
++    expect(text).toMatch(/Memories.*January 2025.*First.*March 2025.*Earlier.*Later.*Reflection.*Looking ahead/s);
++    expect(text.match(/Later/g)).toHaveLength(1);
++    expect(text).not.toContain("February");
++    expect(text).not.toContain("Star only");
++  }
++});
++
++it("exports pending and in-progress months with no completed reviews", () => {
++  const summary = getYearSummary([
++    entry("jan", "2025-01-03", "Unselected"),
++    entry("dec", "2025-12-01", "Unselected"),
++  ], [], "2025");
++  const report = buildAnnualReport({
++    ...empty, summary, months: ["2025-01", "2025-12"], pending: new Set(["2025-01"]),
++  });
++  for (const text of [renderMarkdown(report), printDocument(report).body.textContent!]) {
++    expect(text).toMatch(/January 2025.*Monthly review pending/s);
++    expect(text).toMatch(/December 2025.*In progress.*January 1, 2026/s);
++    expect(text).not.toContain("Star only");
++  }
++});
++
++it("retains historical notes without entries and skips unanswered questions", () => {
++  const report = buildAnnualReport({
++    ...empty, values: { reflectionText: "Old notes\nSecond line", proudOf: "  ", explore: "\n" },
++  });
++  const md = renderMarkdown(report);
++  expect(md).toContain("### Additional reflections\n\nOld notes  \nSecond line");
++  expect(md).not.toContain("?");
++  const doc = printDocument(report);
++  expect(doc.querySelectorAll("h3")).toHaveLength(1);
++  expect(doc.querySelector(".reflection")?.textContent).toBe("Old notes\nSecond line");
++});
++
++it("preserves multiline answers and prints HTML-like user content as plain text", () => {
++  const text = "One <script>bad()</script> & two\n" + "x".repeat(5000);
++  const summary = getYearSummary([entry("a", "2025-01-02", text)], [review("2025-01", ["a-0"])], "2025");
++  const report = buildAnnualReport({
++    ...empty, summary, months: ["2025-01"], values: { challenges: text, keep: "Music\nFriends" },
++  });
++  const md = renderMarkdown(report);
++  expect(md).toContain("What challenges did you face, and what did they teach you?");
++  expect(md).toContain("What would you like to keep?\n\nMusic  \nFriends");
++  expect(md).not.toContain("<script>");
++  const doc = printDocument(report);
++  expect(doc.querySelector("script")).toBeNull();
++  expect(doc.querySelector(".moment-text")?.textContent).toBe(text);
++  expect(doc.querySelector(".reflection")?.textContent).toBe(text);
++  expect(doc.querySelectorAll(".reflection")[1].textContent).toBe("Music\nFriends");
++});
+diff --git a/src/utils/annualExport.ts b/src/utils/annualExport.ts
+new file mode 100644
+index 0000000..34bc33f
+--- /dev/null
++++ b/src/utils/annualExport.ts
+@@ -0,0 +1,129 @@
++import { addMonths, format, parseISO } from "date-fns";
++import { lookingAheadQuestions, reflectionFields, type Field } from "./annualQuestions";
++import type { YearSummary } from "./entries";
++import printStyles from "./annualPrint.css?raw";
++
++export function reviewAvailableOn(month: string) {
++  return format(addMonths(parseISO(`${month}-01`), 1), "MMMM d, yyyy");
++}
++
++type ReportInput = {
++  summary: YearSummary;
++  values: Partial<Record<Field, string>>;
++  months: string[];
++  pending: Set<string>;
++  currentMonth: string;
++};
++
++export function buildAnnualReport({ summary, values, months, pending, currentMonth }: ReportInput) {
++  function answered(questions: typeof reflectionFields | typeof lookingAheadQuestions) {
++    return Object.entries(questions).flatMap(([key, question]) => {
++      const answer = values[key as Field];
++      return answer?.trim() ? [{ question, answer }] : [];
++    });
++  }
++
++  return {
++    year: summary.year,
++    stats: {
++      "Days practiced": summary.daysPracticed,
++      "Reflections recorded": summary.totalReflections,
++      "Total gratitude items": summary.totalItems,
++      "Longest streak": summary.longestStreak,
++      "Consistency": `${summary.consistency}%`,
++      "Starred moments": summary.starredCount,
++    },
++    months: [...months].sort().map((month) => {
++      const moments = summary.topMoments.filter((moment) => moment.month === month);
++      let status = "";
++      if (month === currentMonth) {
++        status = `In progress · Monthly Review available on ${reviewAvailableOn(month)}`;
++      } else if (pending.has(month)) {
++        status = "Monthly review pending";
++      } else if (!moments.length) {
++        status = "No selected moments available.";
++      }
++      return { title: format(parseISO(`${month}-01`), "MMMM yyyy"), status, moments };
++    }),
++    sections: [
++      { title: "Reflection", answers: answered(reflectionFields) },
++      { title: "Looking ahead", answers: answered(lookingAheadQuestions) },
++    ],
++  };
++}
++
++type AnnualReport = ReturnType<typeof buildAnnualReport>;
++
++function markdownText(text: string, indent = "") {
++  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;")
++    .replace(/([\\`*_[\]~])/g, "\\$1")
++    .replace(/^([#>+-]|\d+[.)])(?=\s)/gm, (marker) => marker.slice(0, -1) + "\\" + marker.slice(-1))
++    .replace(/\r\n?|\n/g, "  \n" + indent);
++}
++
++export function renderMarkdown(report: AnnualReport) {
++  const lines = [`# Year in Review ${report.year}`, "", "## Memories", ""];
++  for (const [label, value] of Object.entries(report.stats)) {
++    lines.push(`- ${label}: ${value}`);
++  }
++  for (const { title, status, moments } of report.months) {
++    lines.push("", `### ${title}`, "");
++    if (status) lines.push(`_${status}_`, "");
++    for (const moment of moments) {
++      lines.push(`- ${format(parseISO(moment.date), "MMM d")}: ${markdownText(moment.text, "  ")}`);
++    }
++  }
++  for (const { title, answers } of report.sections) {
++    lines.push("", `## ${title}`);
++    for (const { question, answer } of answers) {
++      lines.push("", `### ${question}`, "", markdownText(answer));
++    }
++  }
++  return lines.join("\n") + "\n";
++}
++
++function escapeHtml(text: string) {
++  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
++}
++
++export function renderPrintHtml(report: AnnualReport) {
++  const title = `Year in Review ${escapeHtml(report.year)}`;
++  let index = 0;
++  return `<!DOCTYPE html>
++<html lang="en">
++<head>
++  <meta charset="utf-8">
++  <title>${title} - 3Good</title>
++  <style>${printStyles}</style>
++</head>
++<body>
++  <h1>${title}</h1>
++  <p style="color: #6b7280; margin: 0 0 24px 0;">Your gratitude practice journey</p>
++  <h2>Memories</h2>
++  <div class="stats">
++    ${Object.entries(report.stats).map(([label, value]) => `
++      <div class="stat-item">
++        <div class="stat-value">${value}</div>
++        <div class="stat-label">${label}</div>
++      </div>`).join("")}
++  </div>
++  ${report.months.map(({ title, status, moments }) => `
++    <h3>${title}</h3>
++    ${status ? `<p><em>${status}</em></p>` : ""}
++    ${moments.map((moment) => `
++      <div class="moment">
++        <div class="moment-date">${format(parseISO(moment.date), "MMMM d, yyyy")} • #${++index}</div>
++        <div class="moment-text">${escapeHtml(moment.text)}</div>
++      </div>`).join("")}`).join("")}
++  ${report.sections.map(({ title, answers }) => `
++    <h2>${title}</h2>
++    ${answers.map(({ question, answer }) => `
++      <h3>${question}</h3>
++      <div class="reflection">${escapeHtml(answer)}</div>`).join("")}`).join("")}
++  <div class="footer">
++    Generated by 3Good on ${format(new Date(), "MMMM d, yyyy")}<br/>
++    <a href="https://threegood.netlify.app/" style="color: #6b7280; text-decoration: none;">threegood.netlify.app</a>
++  </div>
++</body>
++</html>`;
++}
+diff --git a/src/utils/annualPrint.css b/src/utils/annualPrint.css
+new file mode 100644
+index 0000000..2d0b807
+--- /dev/null
++++ b/src/utils/annualPrint.css
+@@ -0,0 +1,102 @@
++@page { margin: 12mm; }
++@media print {
++  h1, h2, h3, .moment-date { break-after: avoid; }
++  .stats, .footer { break-inside: avoid; }
++  .moment, .reflection { box-decoration-break: clone; -webkit-box-decoration-break: clone; }
++  .moment-text, .reflection { orphans: 3; widows: 3; }
++}
++body {
++  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
++  padding: 40px;
++  box-sizing: border-box;
++  color: #1f2937;
++  overflow-wrap: anywhere;
++  max-width: 800px;
++  margin: 0 auto;
++  line-height: 1.6;
++}
++h1 {
++  font-size: 32px;
++  margin: 0 0 8px 0;
++  color: #111827;
++  border-bottom: 3px solid #1f2937;
++  padding-bottom: 12px;
++}
++h2 {
++  font-size: 20px;
++  margin: 32px 0 16px 0;
++  color: #374151;
++}
++h3 {
++  font-size: 18px;
++  font-weight: 600;
++  color: #374151;
++  margin: 24px 0 12px 0;
++  padding-bottom: 8px;
++  border-bottom: 2px solid #e5e7eb;
++}
++.stats {
++  display: grid;
++  grid-template-columns: repeat(3, 1fr);
++  gap: 16px;
++  margin: 24px 0;
++}
++.stat-item {
++  padding: 16px;
++  background: #f9fafb;
++  border: 1px solid #e5e7eb;
++  border-radius: 8px;
++}
++.stat-value {
++  font-size: 24px;
++  font-weight: 600;
++  color: #111827;
++  margin-bottom: 4px;
++}
++.stat-label {
++  font-size: 12px;
++  color: #6b7280;
++  text-transform: uppercase;
++  letter-spacing: 0.5px;
++}
++.moment {
++  margin-bottom: 12px;
++  padding: 12px;
++  border-left: 3px solid #d97706;
++  background: #fffbeb;
++  border-radius: 4px;
++}
++.moment-date {
++  color: #92400e;
++  font-size: 11px;
++  font-weight: 600;
++  margin-bottom: 4px;
++  text-transform: uppercase;
++}
++.moment-text {
++  white-space: pre-wrap;
++  color: #1f2937;
++}
++.reflection {
++  margin-top: 8px;
++  padding: 20px;
++  background: #f9fafb;
++  border-radius: 8px;
++  white-space: pre-wrap;
++}
++.footer {
++  margin-top: 40px;
++  padding-top: 20px;
++  border-top: 1px solid #e5e7eb;
++  font-size: 12px;
++  color: #6b7280;
++  text-align: center;
++}
++
++@media print {
++  body {
++    padding: 8mm;
++    -webkit-box-decoration-break: clone;
++    box-decoration-break: clone;
++  }
++}
+diff --git a/src/utils/annualQuestions.ts b/src/utils/annualQuestions.ts
+new file mode 100644
+index 0000000..6a38692
+--- /dev/null
++++ b/src/utils/annualQuestions.ts
+@@ -0,0 +1,18 @@
++import type { YearlyReview } from "../types";
++
++export const reflectionQuestions = {
++  worthwhile: "What experiences made this year worthwhile?",
++  proudOf: "What are you proud of?",
++  learnedAboutYourself: "What have you learned about yourself?",
++  challenges: "What challenges did you face, and what did they teach you?",
++} satisfies Record<keyof NonNullable<YearlyReview["reflectionAnswers"]>, string>;
++
++export const lookingAheadQuestions = {
++  keep: "What would you like to keep?",
++  leaveBehind: "What would you like to leave behind?",
++  explore: "What would you like to explore?",
++} satisfies Record<keyof NonNullable<YearlyReview["lookingAheadAnswers"]>, string>;
++
++export const reflectionFields = { ...reflectionQuestions, reflectionText: "Additional reflections" };
++
++export type Field = keyof typeof reflectionQuestions | keyof typeof lookingAheadQuestions | "reflectionText";
+diff --git a/src/utils/entries.ts b/src/utils/entries.ts
+index f4b3788..9865c82 100644
+--- a/src/utils/entries.ts
++++ b/src/utils/entries.ts
+@@ -1,5 +1,5 @@
+ import { format, subDays, parseISO, startOfMonth, endOfMonth, isWithinInterval } from "date-fns";
+-import type { Entry, EntryItem, MonthlyReflection } from "../types";
++import type { Entry, EntryItem, MonthlyReflection, YearlyReview } from "../types";
+ 
+ /**
+  * Starred item from an entry
+@@ -91,44 +91,52 @@ export function getStarredItems(entries: Entry[]): StarredItem[] {
+   return starredItems;
+ }
+ 
+-/**
+- * Get favorites from monthly reflections for a specific year
+- */
++export function getReviewYears(
++  entries: Entry[],
++  monthly: MonthlyReflection[],
++  yearly: YearlyReview[],
++  today = new Date()
++): string[] {
++  const latest = today.getFullYear() - (today.getMonth() === 11 ? 0 : 1);
++  const years = new Set([
++    ...getYearsWithEntries(entries),
++    ...monthly.map((review) => review.month.slice(0, 4)),
++    ...yearly.map((review) => review.year),
++  ]);
++  return [...years].filter((year) => Number(year) <= latest).sort().reverse();
++}
++
++export function getReviewPromptYear(today = new Date()): string | null {
++  if (today.getMonth() === 11) return String(today.getFullYear());
++  if (today.getMonth() === 0) return String(today.getFullYear() - 1);
++  return null;
++}
++
++// Match complete keys so IDs containing dashes and malformed index suffixes are unambiguous.
++export function resolveFavorites(entries: Entry[], keys: string[]): StarredItem[] {
++  const items = new Map<string, StarredItem>();
++  for (const entry of entries) {
++    entry.items.forEach((item, itemIndex) => {
++      items.set(`${entry.id}-${itemIndex}`, {
++        entryId: entry.id, itemIndex, date: entry.date, text: item.text,
++      });
++    });
++  }
++  return [...new Set(keys)].flatMap((key) => items.get(key) ?? []);
++}
++
+ export function getMonthlyFavoritesForYear(
+   entries: Entry[],
+   monthlyReflections: MonthlyReflection[],
+   year: string
+ ): MonthlyFavorite[] {
+-  const favorites: MonthlyFavorite[] = [];
+-
+-  monthlyReflections
+-    .filter((r) => r.month.startsWith(year))
+-    .forEach((reflection) => {
+-      reflection.selectedFavorites.forEach((key) => {
+-        const lastDashIndex = key.lastIndexOf("-");
+-        if (lastDashIndex === -1) return;
+-        const entryId = key.substring(0, lastDashIndex);
+-        const itemIndex = parseInt(key.substring(lastDashIndex + 1));
+-        if (isNaN(itemIndex)) return;
+-        const entry = entries.find((e) => e.id === entryId);
+-        if (entry && entry.items[itemIndex]) {
+-          favorites.push({
+-            entryId,
+-            itemIndex,
+-            text: entry.items[itemIndex].text,
+-            date: entry.date,
+-            month: reflection.month,
+-          });
+-        }
+-      });
+-    });
+-
+-  // Sort by date (chronologically, oldest first)
+-  return favorites.sort((a, b) => {
+-    const dateA = parseISO(a.date).getTime();
+-    const dateB = parseISO(b.date).getTime();
+-    return dateA - dateB;
+-  });
++  const favorites = monthlyReflections
++    .filter((review) => review.month.startsWith(year))
++    .flatMap(({ month, selectedFavorites }) =>
++      resolveFavorites(filterEntriesByMonth(entries, month), selectedFavorites)
++        .map((item) => ({ ...item, month }))
++    );
++  return favorites.sort((a, b) => a.date.localeCompare(b.date));
+ }
+ 
+ /**
+@@ -189,10 +197,7 @@ export function getYearSummary(
+   const yearEntries = filterEntriesByYear(entries, year);
+   const uniqueDays = new Set(yearEntries.map((e) => e.date));
+   const starredItems = getStarredItems(yearEntries);
+-  const monthlyFavorites = getMonthlyFavoritesForYear(entries, monthlyReflections, year);
+-
+-  // Prefer monthly favorites; fallback to starred items
+-  const topMoments = monthlyFavorites.length > 0 ? monthlyFavorites : starredItems;
++  const topMoments = getMonthlyFavoritesForYear(yearEntries, monthlyReflections, year);
+ 
+   const longestStreak = calculateLongestStreak(Array.from(uniqueDays));
+   const consistency = calculateYearConsistency(uniqueDays.size, year);
+diff --git a/src/utils/validation.test.ts b/src/utils/validation.test.ts
+index dccff37..4f11a83 100644
+--- a/src/utils/validation.test.ts
++++ b/src/utils/validation.test.ts
+@@ -294,3 +294,12 @@ describe("validateYearlyReviews", () => {
+     expect(errors[1].message).toContain("Yearly review 3:");
+   });
+ });
++
++it.each([null, [], "invalid", { keep: 123 }, { explore: {} }])(
++  "rejects malformed optional annual answers %j",
++  (answers) => {
++    for (const field of ["reflectionAnswers", "lookingAheadAnswers"]) {
++      expect(validateYearlyReview({ ...validYearlyReview(), [field]: answers }).valid).toBe(false);
++    }
++  }
++);
+diff --git a/src/utils/validation.ts b/src/utils/validation.ts
+index 1b9e7bd..819a232 100644
+--- a/src/utils/validation.ts
++++ b/src/utils/validation.ts
+@@ -290,6 +290,24 @@ export function validateYearlyReview(review: unknown): { valid: boolean; error?:
+     };
+   }
+ 
++  for (const field of ["reflectionAnswers", "lookingAheadAnswers"] as const) {
++    const answers = r[field];
++    if (answers === undefined) continue;
++    if (
++      !answers || typeof answers !== "object" || Array.isArray(answers) ||
++      Object.values(answers).some((answer) => typeof answer !== "string")
++    ) {
++      return {
++        valid: false,
++        error: {
++          type: "invalid_review",
++          message: `Yearly review '${field}' must be an object of text answers`,
++          data: review,
++        },
++      };
++    }
++  }
++
+   if (typeof r.createdAt !== "string" || !r.createdAt.trim()) {
+     return {
+       valid: false,

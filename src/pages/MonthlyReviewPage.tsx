@@ -1,15 +1,32 @@
+import { resolveFavorites } from "../utils/entries";
 import { useState } from "react";
-import { useParams, useNavigate, Link } from "react-router-dom";
+import { useParams, useNavigate, useLocation, Link } from "react-router-dom";
 import { format, parseISO } from "date-fns";
 import { useEntries } from "../hooks/useEntries";
 import type { EntryItem, Entry } from "../hooks/useEntries";
 import { Star, Check, ArrowLeft, Loader2 } from "lucide-react";
 
+const MAX_FAVORITES = 5;
+
 export default function MonthlyReviewPage() {
   const { month } = useParams<{ month: string }>();
-  const navigate = useNavigate();
+  const { isLoading } = useEntries();
+  if (!month || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || month >= format(new Date(), "yyyy-MM")) {
+    return (
+      <div className="text-center py-12">
+        <p>Monthly reviews are available after the month ends.</p>
+        <Link to="/archive" className="hover:underline">Back to Journal</Link>
+      </div>
+    );
+  }
+  if (isLoading) return <p>Loading...</p>;
+  return <MonthlyReviewForm key={month} month={month} />;
+}
 
-  // All hooks must be called before any conditional returns (Rules of Hooks)
+function MonthlyReviewForm({ month }: { month: string }) {
+  const navigate = useNavigate();
+  const fromYear = useLocation().state?.fromYear === month.slice(0, 4);
+  const returnTo = fromYear ? `/year-review?year=${month.slice(0, 4)}` : "/archive";
   const {
     getEntriesForMonth,
     getStarredItemsForMonth,
@@ -18,32 +35,24 @@ export default function MonthlyReviewPage() {
     updateEntry,
   } = useEntries();
 
-  // Get data (safe to call even if month is undefined - will return empty)
-  const monthEntries = month ? getEntriesForMonth(month) : [];
-  const starredItems = month ? getStarredItemsForMonth(month) : [];
-  const existingReflection = month ? getMonthlyReflection(month) : undefined;
-
-  // All useState hooks must be called unconditionally
-  const [selectedFavorites, setSelectedFavorites] = useState<string[]>(
-    existingReflection?.selectedFavorites || []
+  const monthEntries = getEntriesForMonth(month);
+  const starredItems = getStarredItemsForMonth(month);
+  const existingReflection = getMonthlyReflection(month);
+  const [savedItems] = useState(() =>
+    resolveFavorites(monthEntries, existingReflection?.selectedFavorites ?? [])
   );
+  const [selectedFavorites, setSelectedFavorites] = useState(() =>
+    savedItems.map(({ entryId, itemIndex }) => `${entryId}-${itemIndex}`)
+  );
+  // A saved favorite may have lost its star in the Journal.
+  const candidates = [...starredItems, ...savedItems.filter((item) =>
+    !starredItems.some((star) => star.entryId === item.entryId && star.itemIndex === item.itemIndex)
+  )];
   const [reflectionText, setReflectionText] = useState(existingReflection?.reflectionText || "");
   const [viewMode, setViewMode] = useState<"review" | "select">("select");
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
-
-  // Now safe to do conditional return after all hooks
-  if (!month) {
-    return (
-      <div className="max-w-4xl mx-auto text-center py-12">
-        <p className="text-stone-600">Invalid month parameter</p>
-        <Link to="/archive" className="text-stone-900 hover:underline mt-4 inline-block">
-          Back to Archive
-        </Link>
-      </div>
-    );
-  }
 
   // Calculate stats
   const stats = {
@@ -109,14 +118,17 @@ export default function MonthlyReviewPage() {
     setSelectedFavorites((prev) => {
       if (prev.includes(key)) {
         return prev.filter((k) => k !== key);
-      } else if (prev.length < 5) {
-        return [...prev, key];
       }
-      return prev;
+      return [...prev, key];
     });
   };
 
+  const excess = selectedFavorites.length - MAX_FAVORITES;
+  const canSave = selectedFavorites.length > 0 && excess <= 0 && !isSaving && !isSaved;
+
   const handleSave = async () => {
+    if (!canSave) return;
+
     setIsSaving(true);
     setSaveMessage(null);
     setIsSaved(false);
@@ -136,7 +148,7 @@ export default function MonthlyReviewPage() {
 
     // Navigate after showing success message
     setTimeout(() => {
-      navigate("/archive");
+      navigate(returnTo);
     }, 2000);
   };
 
@@ -148,17 +160,17 @@ export default function MonthlyReviewPage() {
       {/* Header */}
       <div className="mb-8">
         <Link
-          to="/archive"
+          to={returnTo}
           className="inline-flex items-center gap-2 text-stone-600 hover:text-stone-900 mb-4 transition-colors"
         >
           <ArrowLeft size={16} />
-          Back to Journal
+          Back to {fromYear ? "Year in Review" : "Journal"}
         </Link>
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-3xl font-medium text-stone-900">Monthly Review: {monthName}</h1>
             <p className="text-stone-600 mt-2">
-              Select your top 5 favorite moments from this month
+              Select up to 5 favorite moments from this month
             </p>
           </div>
         </div>
@@ -294,11 +306,11 @@ export default function MonthlyReviewPage() {
                   Select Your Top 5 Favorites
                 </h2>
                 <p className="text-stone-600">
-                  Choose your 5 favorite moments from this month. These will be highlighted in your
+                  Choose up to 5 favorite moments from this month. These will be highlighted in your
                   monthly review.
                 </p>
               </div>
-              {starredItems.length > 0 && (
+              {candidates.length > 0 && (
                 <button
                   onClick={() => setViewMode("review")}
                   className="px-4 py-2 text-sm border border-stone-300 text-stone-700 rounded-lg hover:bg-stone-50 transition-colors whitespace-nowrap"
@@ -309,7 +321,7 @@ export default function MonthlyReviewPage() {
             </div>
             <div className="pt-4 border-t border-stone-200">
               <p className="text-sm text-stone-600">
-                Selected: <strong className="text-stone-900">{selectedFavorites.length}/5</strong>
+                Selected: <strong className="text-stone-900">{selectedFavorites.length}/{MAX_FAVORITES}</strong>
                 {starredItems.length > 0 && (
                   <span className="ml-4">
                     • {starredItems.length} starred moment{starredItems.length !== 1 ? "s" : ""}{" "}
@@ -317,10 +329,15 @@ export default function MonthlyReviewPage() {
                   </span>
                 )}
               </p>
+              <p role="status" className="text-sm font-medium text-amber-800">
+                {excess > 0 && (
+                  <>Please deselect {excess} {excess === 1 ? "moment" : "moments"} to continue.</>
+                )}
+              </p>
             </div>
           </div>
 
-          {starredItems.length === 0 ? (
+          {candidates.length === 0 ? (
             <div className="text-center py-16 bg-white border border-stone-200 rounded-xl">
               <Star size={48} className="text-stone-300 mx-auto mb-4" />
               <p className="text-stone-700 font-medium mb-2">No starred moments yet</p>
@@ -336,7 +353,7 @@ export default function MonthlyReviewPage() {
             </div>
           ) : (
             <div className="space-y-3">
-              {starredItems.map((item) => {
+              {candidates.map((item) => {
                 const key = `${item.entryId}-${item.itemIndex}`;
                 const isSelected = selectedFavorites.includes(key);
                 const entry = monthEntries.find((e) => e.id === item.entryId);
@@ -346,14 +363,12 @@ export default function MonthlyReviewPage() {
                   <button
                     key={key}
                     onClick={() => toggleFavorite(item.entryId, item.itemIndex)}
-                    disabled={!isSelected && selectedFavorites.length >= 5}
+                    aria-pressed={isSelected}
                     className={`
                       w-full text-left p-5 rounded-xl border-2 transition-all
                       ${
                         isSelected
                           ? "border-amber-400 bg-amber-50 shadow-sm"
-                          : selectedFavorites.length >= 5
-                          ? "border-stone-200 bg-stone-50 opacity-50 cursor-not-allowed"
                           : "border-stone-200 bg-white hover:border-stone-300 hover:bg-stone-50"
                       }
                     `}
@@ -402,11 +417,11 @@ export default function MonthlyReviewPage() {
       <div className="flex items-center gap-3">
         <button
           onClick={handleSave}
-          disabled={selectedFavorites.length === 0 || isSaving || isSaved}
+          disabled={!canSave}
           className={`
               flex-1 px-6 py-3 rounded-lg font-medium transition-all duration-200 flex items-center justify-center gap-2
               ${
-                selectedFavorites.length === 0 || isSaving || isSaved
+                !canSave
                   ? isSaved
                     ? "bg-green-600 text-white cursor-default"
                     : "bg-stone-100 text-stone-400 cursor-not-allowed"
@@ -429,7 +444,7 @@ export default function MonthlyReviewPage() {
           )}
         </button>
         <Link
-          to="/archive"
+          to={returnTo}
           className="px-6 py-3 border border-stone-300 text-stone-700 rounded-lg hover:bg-stone-50 transition-colors"
         >
           Cancel

@@ -294,3 +294,12 @@ describe("validateYearlyReviews", () => {
     expect(errors[1].message).toContain("Yearly review 3:");
   });
 });
+
+it.each([null, [], "invalid", { keep: 123 }, { explore: {} }])(
+  "rejects malformed optional annual answers %j",
+  (answers) => {
+    for (const field of ["reflectionAnswers", "lookingAheadAnswers"]) {
+      expect(validateYearlyReview({ ...validYearlyReview(), [field]: answers }).valid).toBe(false);
+    }
+  }
+);
